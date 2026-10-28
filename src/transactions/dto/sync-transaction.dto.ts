@@ -1,0 +1,104 @@
+import {
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  Validate,
+  ValidatorConstraint,
+  type ValidationArguments,
+  type ValidatorConstraintInterface,
+} from 'class-validator';
+import { ApiInt64Property, ApiInt64PropertyOptional } from '../../common/api-docs.js';
+import { MAX_SAFE_INTEGER, Trim } from '../../common/validation.js';
+import { SUPPORTED_CURRENCIES, TransactionType } from '../transaction-type.js';
+
+@ValidatorConstraint({ name: 'feeOnlyOnTransfers' })
+class FeeOnlyOnTransfers implements ValidatorConstraintInterface {
+  validate(fee: unknown, { object }: ValidationArguments): boolean {
+    return fee === 0 || (object as SyncTransactionDto).type === TransactionType.TRANSFER;
+  }
+
+  defaultMessage(): string {
+    return 'feeMinor must be 0 unless type is TRANSFER';
+  }
+}
+
+@ValidatorConstraint({ name: 'amountPlusFeeIsSafe' })
+class AmountPlusFeeIsSafe implements ValidatorConstraintInterface {
+  validate(fee: unknown, { object }: ValidationArguments): boolean {
+    const { amountMinor } = object as SyncTransactionDto;
+    return typeof fee !== 'number' || typeof amountMinor !== 'number'
+      ? true // the per-field validators report these
+      : amountMinor <= MAX_SAFE_INTEGER - fee;
+  }
+
+  defaultMessage(): string {
+    return `amountMinor + feeMinor must not exceed ${MAX_SAFE_INTEGER}`;
+  }
+}
+
+/**
+ * Wire form of the app's `SyncTransaction`: an explicit allow-list of cloud fields. Unknown
+ * properties (notes, notification text, capture ids, accounts) are rejected, never stored.
+ *
+ * Money is an integer count of minor units (centavos). JSON numbers are exact only up to
+ * 2^53 - 1, so larger values are rejected instead of being silently rounded.
+ */
+export class SyncTransactionDto {
+  /** The app's local transaction id (Room primary key). */
+  @ApiInt64Property()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SAFE_INTEGER)
+  id: number;
+
+  /** @example "Jollibee" */
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  title: string;
+
+  /** Positive amount in minor units. @example 25000 */
+  @ApiInt64Property()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SAFE_INTEGER)
+  amountMinor: number;
+
+  /** ISO 4217 code. Only PHP syncs today. @example "PHP" */
+  @IsIn(SUPPORTED_CURRENCIES)
+  currency: string;
+
+  @IsEnum(TransactionType)
+  type: TransactionType;
+
+  /** Category name as shown in the app. @example "Food" */
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  category: string;
+
+  /** When the money moved, in Unix epoch milliseconds. @example 1761638400000 */
+  @ApiInt64Property()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_SAFE_INTEGER)
+  occurredAtMillis: number;
+
+  /** Transfer fee in minor units, charged on top of amountMinor. Omitted means 0. */
+  @ApiInt64PropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_SAFE_INTEGER)
+  @Validate(FeeOnlyOnTransfers)
+  @Validate(AmountPlusFeeIsSafe)
+  feeMinor: number = 0;
+}

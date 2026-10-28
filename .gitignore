@@ -1,0 +1,25 @@
+# Build output
+/dist
+/coverage
+*.tsbuildinfo
+
+# Dependencies
+/node_modules
+
+# Local data: the SQLite ledger and pairing state never belong in git
+/data
+*.db
+*.db-shm
+*.db-wal
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Dependencies are pinned exactly (.npmrc save-exact); this keeps the pins current.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      nestjs:
+        patterns: ['@nestjs/*']
+      drizzle:
+        patterns: ['drizzle-orm', 'drizzle-kit']
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  # Workflow actions are pinned to commit SHAs.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

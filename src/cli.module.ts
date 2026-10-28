@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { AppConfigModule } from './config/app-config.module.js';
+import { DatabaseModule } from './database/database.module.js';
+import { DevicesService } from './devices/devices.service.js';
+import { PairingService } from './devices/pairing.service.js';
+import { ServerModule } from './server/server.module.js';
+
+/** The admin CLI shares the database with a running server; it starts no HTTP or mDNS. */
+@Module({
+  imports: [AppConfigModule, DatabaseModule, ServerModule],
+  providers: [DevicesService, PairingService],
+})
+export class CliModule {}

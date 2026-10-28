@@ -1,0 +1,989 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "description": "Liveness and database check, used by the container HEALTHCHECK.",
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The Health Check is successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ],
+                      "example": "ok"
+                    },
+                    "info": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up",
+                          "responseTime": 12
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ]
+                          },
+                          "responseTime": {
+                            "type": "number",
+                            "description": "Time the health indicator took to respond, in ms"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "error": {
+                      "type": "object",
+                      "example": {},
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ]
+                          },
+                          "responseTime": {
+                            "type": "number",
+                            "description": "Time the health indicator took to respond, in ms"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "details": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up",
+                          "responseTime": 12
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ]
+                          },
+                          "responseTime": {
+                            "type": "number",
+                            "description": "Time the health indicator took to respond, in ms"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Health Check is not successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "shutting_down"
+                      ],
+                      "example": "error"
+                    },
+                    "info": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up",
+                          "responseTime": 12
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ]
+                          },
+                          "responseTime": {
+                            "type": "number",
+                            "description": "Time the health indicator took to respond, in ms"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "error": {
+                      "type": "object",
+                      "example": {
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect",
+                          "responseTime": 3005
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ]
+                          },
+                          "responseTime": {
+                            "type": "number",
+                            "description": "Time the health indicator took to respond, in ms"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "details": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up",
+                          "responseTime": 12
+                        },
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect",
+                          "responseTime": 3005
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ]
+                          },
+                          "responseTime": {
+                            "type": "number",
+                            "description": "Time the health indicator took to respond, in ms"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check server health",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/discovery": {
+      "get": {
+        "description": "Lets the app confirm that an address it found (via mDNS or typed by the user) is a notifly server, and which API versions it speaks, before pairing.",
+        "operationId": "DiscoveryController_discover",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Identify the server",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/v1/devices": {
+      "post": {
+        "description": "Exchanges a one-time code from `notifly pair` for a device token. Limited to 5 attempts per minute per client address.",
+        "operationId": "DevicesController_pair_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairDeviceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The code is wrong, already used or expired, or the client is outside the LAN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many pairing attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Pair a device",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/devices/me": {
+      "get": {
+        "operationId": "DevicesController_me_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked device token. Pair again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "summary": "Get the calling device",
+        "tags": [
+          "devices"
+        ]
+      },
+      "delete": {
+        "description": "Revokes the token immediately. Transactions already synced stay on the server.",
+        "operationId": "DevicesController_unpair_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked device token. Pair again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "summary": "Unpair the calling device",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/sync/changes": {
+      "post": {
+        "description": "Uploads confirmed-transaction changes from the app's pending-change queue. The batch is applied atomically: either every change gets a result or nothing is stored. After a 200, acknowledge every change listed in `results`; a 400 means the batch was rejected as a whole.",
+        "operationId": "SyncController_push_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncChangesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncChangesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked device token. Pair again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "summary": "Push pending changes",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/transactions": {
+      "get": {
+        "description": "Returns the calling device's synced, non-deleted transactions in local id order. Ids are the device's own local ids, so other devices' rows are not included.",
+        "operationId": "TransactionsController_list_v1",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Return transactions whose local id is greater than this (the previous page's `nextAfter`).",
+            "schema": {
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "format": "int64",
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked device token. Pair again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "summary": "List synced transactions",
+        "tags": [
+          "transactions"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "notifly server",
+    "description": "Self-hosted LAN sync API for the notifly Android app. See docs/PROTOCOL.md for the discovery, pairing and sync flow.",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "device": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Device token returned by POST /api/v1/devices"
+      }
+    },
+    "schemas": {
+      "DiscoveryDto": {
+        "type": "object",
+        "properties": {
+          "serverId": {
+            "type": "string",
+            "description": "Stable id for this installation. Also published as the mDNS `id` TXT record."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name set with NOTIFLY_SERVER_NAME."
+          },
+          "version": {
+            "type": "string",
+            "description": "Server release.",
+            "example": "0.1.0"
+          },
+          "apiVersions": {
+            "description": "App-facing API versions; paths are prefixed `/api/v{n}`.",
+            "example": [
+              "1"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "serverId",
+          "name",
+          "version",
+          "apiVersions"
+        ]
+      },
+      "DeviceDetailsDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Shown in `notifly devices`, e.g. \"Pixel 9\".",
+            "maxLength": 100
+          },
+          "manufacturer": {
+            "type": "string",
+            "example": "Google",
+            "maxLength": 100
+          },
+          "model": {
+            "type": "string",
+            "example": "Pixel 9",
+            "maxLength": 100
+          },
+          "osVersion": {
+            "type": "string",
+            "example": "Android 16",
+            "maxLength": 100
+          },
+          "appVersion": {
+            "type": "string",
+            "description": "notifly app version name.",
+            "example": "0.12.0",
+            "maxLength": 50
+          }
+        },
+        "required": [
+          "name",
+          "appVersion"
+        ]
+      },
+      "PairDeviceDto": {
+        "type": "object",
+        "properties": {
+          "pairingCode": {
+            "type": "string",
+            "description": "Code printed by `notifly pair` on the server. Case, spaces and dashes are ignored.",
+            "example": "7K3M-Q9TD",
+            "maxLength": 32
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceDetailsDto"
+          }
+        },
+        "required": [
+          "pairingCode",
+          "device"
+        ]
+      },
+      "DeviceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Server-assigned device id.",
+            "example": "0b7c6f0e-4c1a-4a43-9c4f-2f1d8e1f6a52"
+          },
+          "name": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "osVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "pairedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "manufacturer",
+          "model",
+          "osVersion",
+          "appVersion",
+          "pairedAt",
+          "lastSeenAt"
+        ]
+      },
+      "ServerSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable server id; match it against the mDNS `id` TXT record after the LAN address changes."
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version"
+        ]
+      },
+      "PairDeviceResponseDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Bearer token for every later request. Store it in encrypted app storage; the server keeps\nonly its hash and cannot show it again."
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceDto"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerSummaryDto"
+          }
+        },
+        "required": [
+          "token",
+          "device",
+          "server"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SyncTransactionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The app's local transaction id (Room primary key).",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "description": "Positive amount in minor units.",
+            "example": 25000,
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "description": "When the money moved, in Unix epoch milliseconds.",
+            "example": 1761638400000,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "description": "Transfer fee in minor units, charged on top of amountMinor. Omitted means 0.",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "example": "Jollibee",
+            "maxLength": 1000
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code. Only PHP syncs today.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE",
+              "TRANSFER"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "description": "Category name as shown in the app.",
+            "example": "Food",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "id",
+          "amountMinor",
+          "occurredAtMillis",
+          "title",
+          "currency",
+          "type",
+          "category"
+        ]
+      },
+      "TransactionChangeDto": {
+        "type": "object",
+        "properties": {
+          "changeId": {
+            "type": "integer",
+            "description": "The pending change's id. The app's ids only increase, and replacing a queued change\ncreates a new id, so a lower id than the last one applied means an older edit.",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "transactionId": {
+            "type": "integer",
+            "description": "The app's local transaction id the change applies to.",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "UPSERT",
+              "DELETE"
+            ]
+          },
+          "transaction": {
+            "description": "Present for UPSERT, absent for DELETE.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SyncTransactionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "changeId",
+          "transactionId",
+          "operation"
+        ]
+      },
+      "SyncChangesDto": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionChangeDto"
+            }
+          }
+        },
+        "required": [
+          "changes"
+        ]
+      },
+      "ChangeResultDto": {
+        "type": "object",
+        "properties": {
+          "changeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transactionId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "APPLIED",
+              "SUPERSEDED"
+            ]
+          }
+        },
+        "required": [
+          "changeId",
+          "transactionId",
+          "outcome"
+        ]
+      },
+      "SyncChangesResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "description": "One result per submitted change, in request order. Both outcomes are final: the app can\nacknowledge (delete) every listed pending change.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeResultDto"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "TransactionPageDto": {
+        "type": "object",
+        "properties": {
+          "nextAfter": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Pass as `after` to fetch the next page; null on the last page.",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncTransactionDto"
+            }
+          }
+        },
+        "required": [
+          "nextAfter",
+          "items"
+        ]
+      }
+    }
+  }
+}

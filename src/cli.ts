@@ -1,0 +1,105 @@
+import { NestFactory } from '@nestjs/core';
+import type Sqlite from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { CliModule } from './cli.module.js';
+import { appConfig, type AppConfigType } from './config/app.config.js';
+import { SQLITE } from './database/database.js';
+import type { Device } from './database/schema.js';
+import { DevicesService } from './devices/devices.service.js';
+import { formatPairingCode } from './devices/pairing-code.js';
+import { PairingService } from './devices/pairing.service.js';
+import { ServerIdentityService } from './server/server-identity.service.js';
+
+const USAGE = `Usage: notifly <command>
+
+Commands:
+  pair                   Create a one-time code to pair the notifly app
+  devices                List paired devices
+  devices revoke <id>    Stop a device from syncing (its synced data is kept)
+  backup [file]          Copy the database safely while the server runs
+                         (default: <data dir>/backups/notifly-<timestamp>.db)
+  help                   Show this help
+
+In Docker: docker compose exec notifly-server notifly <command>`;
+
+function formatDate(date: Date | null): string {
+  return date ? date.toISOString().replace('T', ' ').slice(0, 16) + 'Z' : '-';
+}
+
+function printDevices(devices: Device[]): void {
+  if (devices.length === 0) {
+    console.log('No devices are paired. Run `notifly pair` to pair one.');
+    return;
+  }
+  const rows = devices.map((d) => [
+    d.id,
+    d.name,
+    d.appVersion,
+    formatDate(d.createdAt),
+    formatDate(d.lastSeenAt),
+    d.revokedAt ? `revoked ${formatDate(d.revokedAt)}` : 'active',
+  ]);
+  const header = ['ID', 'NAME', 'APP', 'PAIRED', 'LAST SEEN', 'STATUS'];
+  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
+  for (const row of [header, ...rows]) {
+    console.log(
+      row
+        .map((cell, i) => cell.padEnd(widths[i]!))
+        .join('  ')
+        .trimEnd(),
+    );
+  }
+}
+
+async function run(args: string[]): Promise<number> {
+  const [command, subcommand, argument] = args;
+  if (!command || ['help', '--help', '-h'].includes(command)) {
+    console.log(USAGE);
+    return command ? 0 : 1;
+  }
+
+  const app = await NestFactory.createApplicationContext(CliModule, { logger: ['error', 'warn'] });
+  try {
+    if (command === 'pair' && !subcommand) {
+      const { code, expiresAt } = app.get(PairingService).createCode();
+      const server = app.get(ServerIdentityService);
+      const minutes = Math.round((expiresAt.getTime() - Date.now()) / 60_000);
+      console.log(`Pairing code: ${formatPairingCode(code)}`);
+      console.log(`Valid once, for ${minutes} minutes. Enter it in the notifly app.`);
+      console.log(`Server: ${server.name} (${server.serverId})`);
+      return 0;
+    }
+    if (command === 'devices' && (!subcommand || subcommand === 'list')) {
+      printDevices(app.get(DevicesService).list());
+      return 0;
+    }
+    if (command === 'devices' && subcommand === 'revoke' && argument) {
+      if (app.get(DevicesService).revoke(argument)) {
+        console.log(`Revoked ${argument}. It can no longer sync; pair it again to resume.`);
+        return 0;
+      }
+      console.error(`No active device with id ${argument}. Run \`notifly devices\` to list them.`);
+      return 1;
+    }
+    if (command === 'backup' && !argument) {
+      const { dataDir } = app.get<AppConfigType>(appConfig.KEY);
+      const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
+      const target = resolve(subcommand ?? join(dataDir, 'backups', `notifly-${stamp}.db`));
+      mkdirSync(dirname(target), { recursive: true });
+      await app.get<Sqlite.Database>(SQLITE).backup(target);
+      console.log(`Backed up to ${target}`);
+      console.log('It contains personal financial data; store it somewhere private.');
+      return 0;
+    }
+    console.error(`Unknown command: ${args.join(' ')}\n\n${USAGE}`);
+    return 1;
+  } finally {
+    await app.close();
+  }
+}
+
+process.exitCode = await run(process.argv.slice(2)).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  return 1;
+});

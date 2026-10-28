@@ -1,0 +1,3 @@
+#!/bin/sh
+# Admin CLI inside the container: `docker compose exec notifly-server notifly pair`
+exec node /app/dist/cli.js "$@"

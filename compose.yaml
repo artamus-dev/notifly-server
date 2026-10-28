@@ -1,0 +1,30 @@
+# notifly server: `docker compose up -d`, then `docker compose exec notifly-server notifly pair`.
+name: notifly
+
+services:
+  notifly-server:
+    # Builds from this checkout. Once images are published you can use instead:
+    # image: ghcr.io/kryoware/notifly-server:0.1
+    build: .
+    image: notifly-server:local
+    container_name: notifly-server
+    restart: unless-stopped
+    # Host networking lets the app find the server with mDNS (like Home Assistant).
+    # Docker Desktop on macOS/Windows cannot do this; see README "Without host networking".
+    network_mode: host
+    environment:
+      NOTIFLY_SERVER_NAME: ${NOTIFLY_SERVER_NAME:-Notifly}
+      NOTIFLY_PORT: ${NOTIFLY_PORT:-6684}
+      NOTIFLY_LOG_LEVEL: ${NOTIFLY_LOG_LEVEL:-log}
+      # Optional; see .env.example for every setting.
+      # NOTIFLY_ALLOWED_NETWORKS: 192.168.1.0/24
+      # NOTIFLY_MDNS_INTERFACES: eth0
+    volumes:
+      - notifly-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  notifly-data:
