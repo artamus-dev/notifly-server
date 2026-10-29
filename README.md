@@ -130,6 +130,9 @@ Invalid values stop the server at startup with a list of every problem.
 
 ## Security notes
 
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). The threat model
+is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
 - **Transport.** Plain HTTP by default, like most LAN appliances. Anyone on the same network
   who can capture traffic could read synced transactions and the device token. Use
   `NOTIFLY_TLS_*` if your network is not trusted (shared Wi-Fi, IoT VLANs).

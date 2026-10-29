@@ -26,4 +26,6 @@ SQLite via better-sqlite3 + Drizzle). The app-facing contract is `docs/PROTOCOL.
 - API change: update DTOs, then `npm run build && npm run openapi` and `docs/PROTOCOL.md`.
   Breaking changes need a new URI version (`/api/v2`).
 - Imports use `.js` suffixes (ESM). Pin dependencies exactly (`.npmrc` has `save-exact`).
+- Security-relevant change (auth, pairing, storage, logging, network): update
+  `docs/THREAT_MODEL.md`.
 - Before committing: `npm run check && npm run build`.
