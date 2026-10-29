@@ -178,3 +178,8 @@ drizzle/         SQL migrations, applied on startup
 
 Releases: bump `version` in `package.json`, then push a matching `vX.Y.Z` tag. The release
 workflow publishes `ghcr.io/kryoware/notifly-server` for amd64 and arm64.
+
+## License
+
+[AGPL-3.0](LICENSE), the same as the notifly app. If you run a modified version for other
+people over a network, you must offer them its source.

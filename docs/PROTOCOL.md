@@ -202,4 +202,5 @@ form so the owner's server can use them. It keeps the ADRs' boundaries that stil
 confirmed transactions sync, only `SyncTransaction` fields leave the phone, a queued change is
 not delivered until the server acknowledges it, disconnecting a device keeps its data, and
 deletion of stored data is a separate action. Multi-device conflict resolution (ADR 0003) and
-the wider record scope (ADR 0004) are not implemented.
+the wider record scope (ADR 0004) are not implemented. This decision is recorded in the app's
+[ADR 0009](https://github.com/kryoware/notifly/blob/master/docs/adr/0009-self-hosted-lan-sync-server.md).
