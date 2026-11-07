@@ -23,6 +23,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "test:docker": "node scripts/docker-smoke.mjs",
     "db:generate": "drizzle-kit generate",
     "openapi": "node dist/openapi.js openapi.json",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:e2e"
@@ -36,7 +37,8 @@
     "@nestjs/swagger": "12.0.5",
     "@nestjs/terminus": "12.1.0",
     "@nestjs/throttler": "6.7.1",
-    "better-sqlite3": "13.0.3",
+    "@peculiar/x509": "2.2.0",
+    "better-sqlite3": "npm:better-sqlite3-multiple-ciphers@13.0.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
     "drizzle-orm": "0.45.4",

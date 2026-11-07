@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [master]
 
 permissions:
   contents: read
@@ -72,19 +72,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test
-        run: |
-          docker run -d --name notifly --read-only --cap-drop ALL \
-            --security-opt no-new-privileges:true -p 6684:6684 \
-            -e NOTIFLY_MDNS_ENABLED=false notifly-server:ci
-          for _ in $(seq 1 30); do
-            [ "$(docker inspect -f '{{.State.Health.Status}}' notifly)" = healthy ] && break
-            sleep 2
-          done
-          docker inspect -f '{{.State.Health.Status}}' notifly | grep -qx healthy
-          curl -fsS http://127.0.0.1:6684/api/discovery
-          docker exec notifly notifly pair
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
 
-      - name: Container logs
-        if: always()
-        run: docker logs notifly || true
+      - name: Smoke test
+        run: node scripts/docker-smoke.mjs notifly-server:ci

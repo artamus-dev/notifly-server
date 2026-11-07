@@ -88,7 +88,7 @@ export class PairingService {
         'The pairing code is invalid or has expired. Run `notifly pair` on the server for a new one.',
       );
     }
-    this.logger.log(`Paired device ${device.id} (${device.name})`);
+    this.logger.log(`Paired device ${device.id}`);
     return { device, token };
   }
 }

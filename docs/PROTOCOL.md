@@ -18,16 +18,17 @@ Machine-readable schema: [`openapi.json`](../openapi.json) (regenerate with
 The server advertises a DNS-SD service on the LAN (Android: `NsdManager`, service type
 `_notifly._tcp.`):
 
-| TXT key   | Example                                | Meaning                        |
-| --------- | -------------------------------------- | ------------------------------ |
-| `id`      | `8ed10052-736a-4eaa-9247-8f92524e3c64` | Stable server id               |
-| `version` | `0.1.0`                                | Server release                 |
-| `api`     | `1`                                    | Comma-separated API versions   |
-| `path`    | `/api`                                 | Path prefix                    |
-| `scheme`  | `http`                                 | `https` when TLS is configured |
+| TXT key   | Example                                | Meaning                      |
+| --------- | -------------------------------------- | ---------------------------- |
+| `id`      | `8ed10052-736a-4eaa-9247-8f92524e3c64` | Stable server id             |
+| `version` | `0.1.0`                                | Server release               |
+| `api`     | `1`                                    | Comma-separated API versions |
+| `path`    | `/api`                                 | Path prefix                  |
+| `scheme`  | `https`                                | Always `https`               |
 
-Base URL: `{scheme}://{resolved host}:{port}{path}`. Before pairing, confirm the address with
-`GET /api/discovery`:
+Base URL: `{scheme}://{resolved host}:{port}{path}`. The server only serves HTTPS; plain HTTP is
+not offered. Before pairing, confirm the address with `GET /api/discovery` (over TLS, with no
+secrets in the request; see [Transport security and pinning](#transport-security-and-pinning)):
 
 ```json
 { "serverId": "8ed10052-…", "name": "Notifly", "version": "0.1.0", "apiVersions": ["1"] }
@@ -36,6 +37,36 @@ Base URL: `{scheme}://{resolved host}:{port}{path}`. Before pairing, confirm the
 Store `serverId` with the pairing. When a saved address stops answering, browse
 `_notifly._tcp` again and pick the service whose `id` matches; DHCP may have moved the server.
 Offer manual address entry for networks without multicast.
+
+### Transport security and pinning
+
+Without `NOTIFLY_TLS_CERT_FILE` and `NOTIFLY_TLS_KEY_FILE`, the server generates a self-signed
+ECDSA P-256 certificate (20-year validity) on first start, stores it at `<data dir>/tls/cert.pem`
+and `key.pem` (key mode `0600`), and reuses it. With both variables set it serves the owner's
+certificate instead. Either way the client does not rely on a certificate authority or on the
+hostname (LAN addresses change); the identity is the certificate's public key.
+
+**Fingerprint.** Uppercase hex SHA-256 of the certificate's DER-encoded SubjectPublicKeyInfo
+(64 characters). For display, take the first 96 bits (24 hex characters) in groups of four, for
+example `C721 9433 1618 8673 A89E 1E29`. Other clients can compute it from `cert.pem` with
+`openssl x509 -in cert.pem -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256`
+(uppercase the result). The server shows the display form in `notifly pair`, in the dashboard
+pairing panel and in the startup log.
+
+**Probe, confirm, pin.**
+
+1. The user enters `https://host:port`. The client calls `GET /api/discovery` over TLS without
+   sending any secret and records the certificate the server presents; no trust decision yet.
+2. The client shows the server `name` and the display fingerprint. The user confirms it matches
+   the one shown by `notifly pair` or the dashboard.
+3. The client then sends `POST /api/v1/devices` and, from then on, every request accepting
+   **only** a certificate with that SPKI. A different certificate fails the connection.
+
+Check that `server.id` in the pairing response equals the probed `serverId`.
+
+Replacing the server's certificate key breaks the pin. The app reports "certificate does not
+match", keeps its queue, and must be paired again. The 96-bit display form is only as strong as
+the person comparing it.
 
 ## 2. Pairing
 
@@ -79,12 +110,13 @@ Keep `token` in encrypted storage; it is shown once. Send it as `Authorization: 
 on every other request. Errors: `400` validation, `403` wrong/used/expired code, `429` more than
 5 attempts a minute.
 
-Check that `server.id` equals the id discovered in step 1 before saving.
+Check that `server.id` equals the probed `serverId` before saving. The request must go over the
+connection pinned as described above.
 
 ## 3. Sync
 
 The request mirrors the app's `pending_changes` queue (`PendingChangeEntity`) and the
-`SyncTransaction` allow-list. Send queued rows in batches of at most 500:
+`SyncTransaction` allow-list. Send queued rows in batches of at most 500 (the app uses 100):
 
 ```http
 POST /api/v1/sync/changes
@@ -159,6 +191,9 @@ be stored even by a buggy client.
 - **Deletes are tombstones.** `DELETE` erases the stored financial fields and keeps
   `(device, transactionId, changeId)`. A later `UPSERT` with a higher `changeId` (the user
   confirmed the row again) restores it.
+- **First pair.** After pairing, the app re-queues every confirmed PHP transaction and uploads
+  the queue in batches of at most 100, acknowledging a batch only after its `200`. A queued
+  change whose row is gone, or is no longer a confirmed PHP transaction, is sent as `DELETE`.
 - **Device scope.** Ids are the app's local Room ids, so each paired device has its own id space
   on the server. Pairing again (for example after clearing app data) starts a new device.
 
@@ -183,11 +218,77 @@ until it is `null`. `limit` is 1–500.
 `DELETE /api/v1/devices/me` → `204`. The token stops working immediately; synced data stays on
 the server. The owner can also revoke a device with `notifly devices revoke <id>`.
 
+## 6. Dashboard administration and shared ledger (v2)
+
+Discovery now advertises versions `1` and `2`. Existing pairing and sync payloads remain v1.
+The v2 routes add administration, incoming webhooks, shared manual entries, and reports.
+
+`notifly admin-token` enables managed access and issues/rotates the administrator credential.
+Existing device approvals are initially pending; stored transaction data is not deleted.
+Without an administrator credential configured, legacy v1 behavior is preserved. In managed
+mode a paired device can inspect `/api/v1/devices/me` while waiting, but ledger access requires
+approval. Only the first approved (primary) device may use `/api/v1/sync/changes`; secondary
+sync attempts return 403. All revocation paths return 409 for the primary device.
+
+The pairing-code response includes `fingerprint`: the certificate fingerprint in display form
+(see [Transport security and pinning](#transport-security-and-pinning)), or `null` when the
+server has no certificate yet. The dashboard shows it beside the code.
+
+Administrator requests use `Authorization: Bearer nfa_…`; credentials issued for devices or
+webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
+
+| Method and path                        | Behavior                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| GET /api/v2/admin                      | Server identity and device approval, role and recent-contact state     |
+| POST /api/v2/admin/pairing-code        | Issue a one-time app pairing code; response includes `fingerprint`     |
+| POST /api/v2/admin/devices/:id/approve | Approve; the first approval establishes the protected primary          |
+| DELETE /api/v2/admin/devices/:id       | Revoke secondary/pending device; keep ledger data                      |
+| GET /api/v2/admin/webhooks             | List integrations without credentials or credential hashes             |
+| POST /api/v2/admin/webhooks            | `{ "name": "…" }`; return credential and endpoint once                 |
+| DELETE /api/v2/admin/webhooks/:id      | Revoke future delivery access                                          |
+| GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                   |
+| POST /api/v2/admin/ledger              | Create an idempotent manual entry                                      |
+| GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                    |
+| GET /api/v2/admin/ai                   | Provider/model and whether chat is configured; never the key           |
+| POST /api/v2/admin/ai/chat             | Question, period/time zone and at most 8 prior turns; read-only answer |
+| GET /api/v2/ledger                     | Approved device reads the latest 200 shared entries                    |
+| POST /api/v2/ledger                    | Approved device creates a manual entry                                 |
+| POST /api/v2/webhooks/:id/transactions | Deliver a transaction with that webhook's bearer credential            |
+
+Manual/webhook bodies contain the existing SyncTransaction fields **except `id`**, plus an
+`eventId` of 1–128 ASCII letters, digits, underscores or hyphens. All existing money, type,
+fee and unknown-property validations apply. Deduplication is scoped to the sending device,
+administrator or webhook. Exact retries return `{ "id": "<UUID>", "duplicate": true }`;
+changed payloads reusing that eventId return 409. No primary device yet returns 409.
+Webhook credentials use `nfw_…`, are stored hashed, and have write-only access. The LAN socket
+filter still runs before routing. These endpoints do not accept arbitrary provider-specific
+webhook payloads or provider signatures.
+
+Shared manual/webhook entries use UUIDs in a separate ledger namespace. Android v1 reads and
+sync remain device-local Room ids; it must adopt the v2 ledger to download these entries.
+Other pre-existing device histories remain stored and readable under their own v1 device token;
+the dashboard's shared ledger combines primary sync rows and shared manual/webhook rows only.
+
+Presence is `recentlySeen` when contact occurred within 120 seconds. It is informational,
+independent of approval, and does not assert an active connection. All UI reports reflect only
+confirmed data received by the server. Category hierarchy, budgets and account balances are
+unavailable because their metadata is excluded from the app-facing allow-list.
+
+AI chat POST body: `{ "message": "…", "period": "30", "timeZone": "UTC", "history": [] }`.
+Insights and chat accept an optional integer `year` for a full past-year review; the current
+year is year-to-date and future years are rejected.
+History entries are `{ "role": "user" | "assistant", "content": "…" }`, capped at 6000 chars;
+questions at 4000 chars. Calls are limited to 10 per minute per peer address and time out
+after 45 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
+Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
+
 ## Android client notes
 
-- **Cleartext.** Android 9+ blocks plain HTTP by default. A LAN server reached by IP needs a
-  network security config that permits cleartext, or the server must use
-  `NOTIFLY_TLS_*`. This is a product decision for the app.
+- **TLS pinning.** Cleartext stays disabled (`usesCleartextTraffic=false`); the server is
+  HTTPS only. Use a client that accepts only the SPKI pinned at pairing and skips hostname
+  verification (see Transport security and pinning).
+- **Token storage.** The device token, pin and server URL are AES-256-GCM encrypted with an
+  Android Keystore key and kept in `noBackupFilesDir`, so they are excluded from backups.
 - **Placement.** Per the app's architecture, the HTTP client and `NsdManager` discovery belong
   in `androidMain` behind a domain-level interface; `SyncTransaction` already lives in domain.
 - **Serialization.** `SyncTransaction` maps 1:1 to the `transaction` object. With

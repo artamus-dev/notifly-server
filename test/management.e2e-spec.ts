@@ -1,0 +1,198 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import type { Server } from 'node:http';
+import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { appConfig, loadAppConfig } from '../src/config/app.config.js';
+import { DevicesService } from '../src/devices/devices.service.js';
+import { PairingService } from '../src/devices/pairing.service.js';
+import { ManagementService } from '../src/management/management.service.js';
+
+describe('dashboard and managed ledger (e2e)', () => {
+  let app: NestExpressApplication;
+  let http: Server;
+  let admin: string;
+  const entry = {
+    eventId: 'test-event-1',
+    title: '[TEST] Manual',
+    amountMinor: 12345,
+    currency: 'PHP',
+    type: 'EXPENSE',
+    category: '[TEST] Food',
+    occurredAtMillis: Date.now(),
+    feeMinor: 0,
+  };
+  beforeEach(async () => {
+    const config = loadAppConfig({
+      NOTIFLY_DATABASE_FILE: ':memory:',
+      NOTIFLY_MDNS_ENABLED: 'false',
+    });
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(appConfig.KEY)
+      .useValue(config)
+      .compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+    configureApp(app, config);
+    await app.init();
+    http = app.getHttpServer();
+    admin = app.get(ManagementService).issueAdminToken();
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+  const auth = () => `Bearer ${admin}`;
+  async function pair() {
+    const { code } = app.get(PairingService).createCode();
+    return (
+      await request(http)
+        .post('/api/v1/devices')
+        .send({ pairingCode: code, device: { name: '[TEST] Device', appVersion: '[TEST]' } })
+        .expect(201)
+    ).body as { token: string; device: { id: string } };
+  }
+  async function primary() {
+    const device = await pair();
+    await request(http)
+      .post(`/api/v2/admin/devices/${device.device.id}/approve`)
+      .set('Authorization', auth())
+      .expect(201);
+    return device;
+  }
+  it('serves a dashboard shell with a self-only CSP and protects all admin data', async () => {
+    const response = await request(http).get('/dashboard/').expect(200);
+    expect(response.text).toContain('Administrator token');
+    expect(response.headers['content-security-policy']).toContain("script-src 'self'");
+    await request(http).get('/api/v2/admin').expect(401);
+    await request(http).get('/api/v2/admin').set('Authorization', auth()).expect(200);
+    const device = await pair();
+    await request(http)
+      .get('/api/v2/admin')
+      .set('Authorization', `Bearer ${device.token}`)
+      .expect(401);
+  });
+  it('blocks pending devices and protects the primary through HTTP and shared CLI service', async () => {
+    const device = await pair();
+    await request(http)
+      .get('/api/v2/ledger')
+      .set('Authorization', `Bearer ${device.token}`)
+      .expect(403);
+    await request(http)
+      .post(`/api/v2/admin/devices/${device.device.id}/approve`)
+      .set('Authorization', auth())
+      .expect(201);
+    await request(http)
+      .delete(`/api/v2/admin/devices/${device.device.id}`)
+      .set('Authorization', auth())
+      .expect(409);
+    await request(http)
+      .delete('/api/v1/devices/me')
+      .set('Authorization', `Bearer ${device.token}`)
+      .expect(409);
+    expect(() => app.get(DevicesService).revoke(device.device.id)).toThrow('protected');
+    const overview = await request(http).get('/api/v2/admin').set('Authorization', auth());
+    expect(overview.body.devices[0]).toMatchObject({
+      primary: true,
+      status: 'linked',
+      recentlySeen: true,
+    });
+    expect(JSON.stringify(overview.body)).not.toContain('tokenHash');
+  });
+  it('lets approved secondary devices create manual entries but never sync', async () => {
+    const main = await primary();
+    const secondary = await pair();
+    await request(http)
+      .post(`/api/v2/admin/devices/${secondary.device.id}/approve`)
+      .set('Authorization', auth())
+      .expect(201);
+    const sync = { changes: [{ changeId: 1, transactionId: 1, operation: 'DELETE' }] };
+    await request(http)
+      .post('/api/v1/sync/changes')
+      .set('Authorization', `Bearer ${secondary.token}`)
+      .send(sync)
+      .expect(403);
+    await request(http)
+      .post('/api/v1/sync/changes')
+      .set('Authorization', `Bearer ${main.token}`)
+      .send(sync)
+      .expect(200);
+    await request(http)
+      .post('/api/v2/ledger')
+      .set('Authorization', `Bearer ${secondary.token}`)
+      .send(entry)
+      .expect(201);
+    const ledger = await request(http)
+      .get('/api/v2/ledger')
+      .set('Authorization', `Bearer ${main.token}`)
+      .expect(200);
+    expect(ledger.body.items[0].amountMinor).toBe(12345);
+    await request(http)
+      .delete(`/api/v2/admin/devices/${secondary.device.id}`)
+      .set('Authorization', auth())
+      .expect(200);
+    await request(http)
+      .post('/api/v2/ledger')
+      .set('Authorization', `Bearer ${secondary.token}`)
+      .send(entry)
+      .expect(401);
+  });
+  it('deduplicates webhook retries, rejects changed reuse and revokes credentials', async () => {
+    await primary();
+    const hook = (
+      await request(http)
+        .post('/api/v2/admin/webhooks')
+        .set('Authorization', auth())
+        .send({ name: '[TEST] Webhook' })
+        .expect(201)
+    ).body;
+    const send = (body = entry) =>
+      request(http).post(hook.endpoint).set('Authorization', `Bearer ${hook.token}`).send(body);
+    await request(http).post(hook.endpoint).send(entry).expect(401);
+    expect((await send().expect(200)).body.duplicate).toBe(false);
+    expect((await send().expect(200)).body.duplicate).toBe(true);
+    await send({ ...entry, amountMinor: 999 }).expect(409);
+    await request(http)
+      .get('/api/v2/admin')
+      .set('Authorization', `Bearer ${hook.token}`)
+      .expect(401);
+    const list = await request(http).get('/api/v2/admin/webhooks').set('Authorization', auth());
+    expect(JSON.stringify(list.body)).not.toContain(hook.token);
+    expect(JSON.stringify(list.body)).not.toContain('tokenHash');
+    await request(http)
+      .delete(`/api/v2/admin/webhooks/${hook.id}`)
+      .set('Authorization', auth())
+      .expect(200);
+    await send().expect(401);
+  });
+  it('retains strict money and private-field validation for manual and webhook entries', async () => {
+    await primary();
+    for (const invalid of [
+      { amountMinor: 0 },
+      { amountMinor: 1.2 },
+      { amountMinor: Number.MAX_SAFE_INTEGER + 1 },
+      { notes: '[TEST]' },
+      { type: 'EXPENSE', feeMinor: 1 },
+    ]) {
+      await request(http)
+        .post('/api/v2/admin/ledger')
+        .set('Authorization', auth())
+        .send({ ...entry, ...invalid })
+        .expect(400);
+    }
+    await request(http)
+      .get('/api/v2/admin/insights?timeZone=invalid-zone')
+      .set('Authorization', auth())
+      .expect(400);
+    await request(http)
+      .get('/api/v2/admin/insights?period=7')
+      .set('Authorization', auth())
+      .expect(200);
+  });
+  it('rotates administrator credentials and never accepts them as device tokens', async () => {
+    const previous = admin;
+    admin = app.get(ManagementService).issueAdminToken();
+    await request(http).get('/api/v2/admin').set('Authorization', `Bearer ${previous}`).expect(401);
+    await request(http).get('/api/v2/admin').set('Authorization', auth()).expect(200);
+    await request(http).get('/api/v1/transactions').set('Authorization', auth()).expect(401);
+  });
+});

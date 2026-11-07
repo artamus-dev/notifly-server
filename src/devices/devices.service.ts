@@ -1,8 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { and, asc, count, eq, isNull } from 'drizzle-orm';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { hashSecret } from '../auth/secrets.js';
 import { InjectDatabase, type Database } from '../database/database.js';
-import { devices, type Device } from '../database/schema.js';
+import { deviceApprovals, devices, serverMeta, type Device } from '../database/schema.js';
 
 /** `last_seen_at` is informational; writing it at most once a minute keeps reads cheap. */
 const LAST_SEEN_RESOLUTION_MS = 60_000;
@@ -35,6 +41,54 @@ export class DevicesService {
     return this.db.select().from(devices).orderBy(asc(devices.createdAt)).all();
   }
 
+  primaryId(): string | undefined {
+    return this.db.select().from(serverMeta).where(eq(serverMeta.key, 'primary_device_id')).get()
+      ?.value;
+  }
+
+  managed(): boolean {
+    return Boolean(
+      this.db.select().from(serverMeta).where(eq(serverMeta.key, 'admin_token_hash')).get(),
+    );
+  }
+
+  approved(id: string): boolean {
+    return (
+      !this.managed() ||
+      Boolean(
+        this.db.select().from(deviceApprovals).where(eq(deviceApprovals.deviceId, id)).get()
+          ?.approvedAt,
+      )
+    );
+  }
+
+  requireApproved(id: string): void {
+    if (!this.approved(id))
+      throw new ForbiddenException('This device is waiting for administrator approval.');
+  }
+
+  requireSync(id: string): void {
+    this.requireApproved(id);
+    if (this.managed() && this.primaryId() !== id)
+      throw new ForbiddenException('Only the primary device may upload sync batches.');
+  }
+
+  approve(id: string): void {
+    this.db.transaction((tx) => {
+      const device = tx.select().from(devices).where(eq(devices.id, id)).get();
+      if (!device || device.revokedAt)
+        throw new NotFoundException('No active device with that id.');
+      tx.insert(deviceApprovals)
+        .values({ deviceId: id, approvedAt: new Date() })
+        .onConflictDoUpdate({ target: deviceApprovals.deviceId, set: { approvedAt: new Date() } })
+        .run();
+      tx.insert(serverMeta)
+        .values({ key: 'primary_device_id', value: id })
+        .onConflictDoNothing()
+        .run();
+    });
+  }
+
   countActive(): number {
     return (
       this.db.select({ value: count() }).from(devices).where(isNull(devices.revokedAt)).get()
@@ -49,10 +103,18 @@ export class DevicesService {
    * @returns false when no active device has that id.
    */
   revoke(id: string, now = new Date()): boolean {
+    if (id === this.primaryId())
+      throw new ConflictException('The primary device is protected and cannot be revoked.');
     const result = this.db
       .update(devices)
       .set({ revokedAt: now })
-      .where(and(eq(devices.id, id), isNull(devices.revokedAt)))
+      .where(
+        and(
+          eq(devices.id, id),
+          isNull(devices.revokedAt),
+          sql`${devices.id} NOT IN (SELECT value FROM server_meta WHERE key = 'primary_device_id')`,
+        ),
+      )
       .run();
     if (result.changes > 0) this.logger.log(`Revoked device ${id}`);
     return result.changes > 0;

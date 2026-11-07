@@ -1,0 +1,168 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { CurrentDevice } from '../auth/current-device.decorator.js';
+import { Public } from '../auth/public.decorator.js';
+import { appConfig, type AppConfigType } from '../config/app.config.js';
+import type { Device } from '../database/schema.js';
+import { DevicesService } from '../devices/devices.service.js';
+import { PairingService } from '../devices/pairing.service.js';
+import { ServerIdentityService } from '../server/server-identity.service.js';
+import { displayFingerprint, readFingerprint } from '../server/tls.js';
+import { AdminGuard } from './admin.guard.js';
+import { AiService } from './ai.service.js';
+import { calculateInsights } from './insights.js';
+import { ChatDto, InsightsQueryDto, ManualEntryDto, NameDto } from './management.dto.js';
+import { ManagementService } from './management.service.js';
+
+@ApiTags('administration')
+@ApiBearerAuth('admin')
+@Public()
+@UseGuards(AdminGuard)
+@Controller({ path: 'admin', version: '2' })
+export class ManagementController {
+  constructor(
+    private readonly management: ManagementService,
+    private readonly devices: DevicesService,
+    private readonly pairing: PairingService,
+    private readonly server: ServerIdentityService,
+    private readonly ai: AiService,
+    @Inject(appConfig.KEY) private readonly config: AppConfigType,
+  ) {}
+
+  @Get()
+  overview() {
+    return {
+      server: { id: this.server.serverId, name: this.server.name, version: this.server.version },
+      devices: this.management.deviceList(),
+    };
+  }
+
+  @Post('pairing-code')
+  pairingCode() {
+    const fingerprint = readFingerprint(this.config);
+    return {
+      ...this.pairing.createCode(),
+      fingerprint: fingerprint ? displayFingerprint(fingerprint) : null,
+    };
+  }
+
+  @Post('devices/:id/approve')
+  approve(@Param('id') id: string) {
+    this.devices.approve(id);
+    return { approved: true };
+  }
+
+  @Delete('devices/:id')
+  revoke(@Param('id') id: string) {
+    return { revoked: this.devices.revoke(id) };
+  }
+
+  @Get('webhooks')
+  webhooks() {
+    return this.management.webhookList();
+  }
+
+  @Post('webhooks')
+  createWebhook(@Body() body: NameDto) {
+    return this.management.createWebhook(body.name);
+  }
+
+  @Delete('webhooks/:id')
+  revokeWebhook(@Param('id') id: string) {
+    this.management.revokeWebhook(id);
+    return { revoked: true };
+  }
+
+  @Get('ledger')
+  ledger() {
+    const rows = this.management.ledger();
+    return { items: rows.slice(0, 200), total: rows.length, limit: 200 };
+  }
+
+  @Post('ledger')
+  manual(@Body() body: ManualEntryDto) {
+    return this.management.addEntry('admin', body);
+  }
+
+  @Get('insights')
+  insights(@Query() query: InsightsQueryDto) {
+    return calculateInsights(
+      this.management.ledger(),
+      query.period,
+      query.timeZone,
+      new Date(),
+      query.year,
+    );
+  }
+
+  @Get('ai')
+  aiConfig() {
+    return this.ai.config();
+  }
+
+  @Post('ai/chat')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  chat(@Body() body: ChatDto) {
+    return this.ai.chat(
+      body.message,
+      calculateInsights(
+        this.management.ledger(),
+        body.period,
+        body.timeZone,
+        new Date(),
+        body.year,
+      ),
+      body.history,
+    );
+  }
+}
+
+@ApiTags('webhooks')
+@Public()
+@Controller({ path: 'webhooks', version: '2' })
+export class WebhooksController {
+  constructor(private readonly management: ManagementService) {}
+  @Post(':id/transactions')
+  @HttpCode(200)
+  receive(
+    @Param('id') id: string,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: ManualEntryDto,
+  ) {
+    return this.management.receiveWebhook(
+      id,
+      authorization?.startsWith('Bearer ') ? authorization.slice(7) : '',
+      body,
+    );
+  }
+}
+
+@ApiTags('manual ledger')
+@ApiBearerAuth('device')
+@Controller({ path: 'ledger', version: '2' })
+export class ManualLedgerController {
+  constructor(private readonly management: ManagementService) {}
+  @Get()
+  ledger() {
+    const rows = this.management.ledger();
+    return { items: rows.slice(0, 200), total: rows.length, limit: 200 };
+  }
+  @Post()
+  create(@CurrentDevice() device: Device, @Body() body: ManualEntryDto) {
+    return this.management.addEntry(`device:${device.id}`, body);
+  }
+}

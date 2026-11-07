@@ -581,6 +581,404 @@
           "transactions"
         ]
       }
+    },
+    "/api/v2/admin": {
+      "get": {
+        "operationId": "ManagementController_overview_v2",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/pairing-code": {
+      "post": {
+        "operationId": "ManagementController_pairingCode_v2",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/devices/{id}/approve": {
+      "post": {
+        "operationId": "ManagementController_approve_v2",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/devices/{id}": {
+      "delete": {
+        "operationId": "ManagementController_revoke_v2",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/webhooks": {
+      "get": {
+        "operationId": "ManagementController_webhooks_v2",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "operationId": "ManagementController_createWebhook_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/webhooks/{id}": {
+      "delete": {
+        "operationId": "ManagementController_revokeWebhook_v2",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/ledger": {
+      "get": {
+        "operationId": "ManagementController_ledger_v2",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "operationId": "ManagementController_manual_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/insights": {
+      "get": {
+        "operationId": "ManagementController_insights_v2",
+        "parameters": [
+          {
+            "name": "period",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "default": "30",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "default": "UTC",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1970,
+              "maximum": 9999,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/ai": {
+      "get": {
+        "operationId": "ManagementController_aiConfig_v2",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/ai/chat": {
+      "post": {
+        "operationId": "ManagementController_chat_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/ledger": {
+      "get": {
+        "operationId": "ManualLedgerController_ledger_v2",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "tags": [
+          "manual ledger"
+        ]
+      },
+      "post": {
+        "operationId": "ManualLedgerController_create_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "tags": [
+          "manual ledger"
+        ]
+      }
+    },
+    "/api/v2/webhooks/{id}/transactions": {
+      "post": {
+        "operationId": "WebhooksController_receive_v2",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "webhooks"
+        ]
+      }
     }
   },
   "info": {
@@ -593,6 +991,12 @@
   "servers": [],
   "components": {
     "securitySchemes": {
+      "admin": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Administrator credential issued by notifly admin-token"
+      },
       "device": {
         "scheme": "bearer",
         "bearerFormat": "JWT",
@@ -982,6 +1386,153 @@
         "required": [
           "nextAfter",
           "items"
+        ]
+      },
+      "NameDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ManualEntryDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "description": "Positive amount in minor units.",
+            "example": 25000,
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "description": "When the money moved, in Unix epoch milliseconds.",
+            "example": 1761638400000,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "description": "Transfer fee in minor units, charged on top of amountMinor. Omitted means 0.",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "example": "Jollibee",
+            "maxLength": 1000
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code. Only PHP syncs today.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
+          },
+          "type": {
+            "enum": [
+              "INCOME",
+              "EXPENSE",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "description": "Category name as shown in the app.",
+            "example": "Food",
+            "maxLength": 200
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "occurredAtMillis",
+          "title",
+          "currency",
+          "type",
+          "category",
+          "eventId"
+        ]
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
+      },
+      "ChatTurnDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 6000
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ]
+      },
+      "ChatDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "default": "30",
+            "enum": [
+              "7",
+              "15",
+              "30",
+              "month",
+              "year"
+            ]
+          },
+          "timeZone": {
+            "type": "object",
+            "default": "UTC",
+            "maxLength": 80
+          },
+          "year": {
+            "type": "number",
+            "minimum": 1970,
+            "maximum": 9999
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "history": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatTurnDto"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "timeZone",
+          "message"
         ]
       }
     }

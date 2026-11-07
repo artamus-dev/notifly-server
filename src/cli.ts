@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import type Sqlite from 'better-sqlite3';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { CliModule } from './cli.module.js';
 import { appConfig, type AppConfigType } from './config/app.config.js';
@@ -10,14 +10,17 @@ import { DevicesService } from './devices/devices.service.js';
 import { formatPairingCode } from './devices/pairing-code.js';
 import { PairingService } from './devices/pairing.service.js';
 import { ServerIdentityService } from './server/server-identity.service.js';
+import { displayFingerprint, loadOrCreateTls } from './server/tls.js';
+import { ManagementService } from './management/management.service.js';
 
 const USAGE = `Usage: notifly <command>
 
 Commands:
+  admin-token            Enable device approvals and issue/rotate the dashboard admin token
   pair                   Create a one-time code to pair the notifly app
   devices                List paired devices
   devices revoke <id>    Stop a device from syncing (its synced data is kept)
-  backup [file]          Copy the database safely while the server runs
+  backup [file]          Make an encrypted copy of the database while the server runs
                          (default: <data dir>/backups/notifly-<timestamp>.db)
   help                   Show this help
 
@@ -61,6 +64,13 @@ async function run(args: string[]): Promise<number> {
 
   const app = await NestFactory.createApplicationContext(CliModule, { logger: ['error', 'warn'] });
   try {
+    if (command === 'admin-token' && !subcommand) {
+      console.log(`Administrator token: ${app.get(ManagementService).issueAdminToken()}`);
+      console.log(
+        'Shown once. Existing tokens stop working. Open /dashboard/ and approve devices.',
+      );
+      return 0;
+    }
     if (command === 'pair' && !subcommand) {
       const { code, expiresAt } = app.get(PairingService).createCode();
       const server = app.get(ServerIdentityService);
@@ -68,6 +78,9 @@ async function run(args: string[]): Promise<number> {
       console.log(`Pairing code: ${formatPairingCode(code)}`);
       console.log(`Valid once, for ${minutes} minutes. Enter it in the notifly app.`);
       console.log(`Server: ${server.name} (${server.serverId})`);
+      const { fingerprint } = await loadOrCreateTls(app.get<AppConfigType>(appConfig.KEY));
+      console.log(`Fingerprint: ${displayFingerprint(fingerprint)}`);
+      console.log('Check that the app shows this fingerprint before entering the code.');
       return 0;
     }
     if (command === 'devices' && (!subcommand || subcommand === 'list')) {
@@ -87,9 +100,15 @@ async function run(args: string[]): Promise<number> {
       const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
       const target = resolve(subcommand ?? join(dataDir, 'backups', `notifly-${stamp}.db`));
       mkdirSync(dirname(target), { recursive: true });
-      await app.get<Sqlite.Database>(SQLITE).backup(target);
-      console.log(`Backed up to ${target}`);
-      console.log('It contains personal financial data; store it somewhere private.');
+      if (existsSync(target)) {
+        console.error(`Refusing to overwrite ${target}. Choose a new file name.`);
+        return 1;
+      }
+      // The target inherits the source cipher and key, so the backup stays encrypted.
+      app.get<Sqlite.Database>(SQLITE).prepare('VACUUM INTO ?').run(target);
+      console.log(
+        `Backed up to ${target} (encrypted with the database key; keep the key to restore it).`,
+      );
       return 0;
     }
     console.error(`Unknown command: ${args.join(' ')}\n\n${USAGE}`);

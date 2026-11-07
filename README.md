@@ -10,7 +10,10 @@ account and nothing leaves your network.
 > [!WARNING]
 > Early bootstrap. The notifly app does not ship a client for this server yet; the API
 > contract is in [docs/PROTOCOL.md](docs/PROTOCOL.md) and [openapi.json](openapi.json).
-> Only LAN deployments are supported.
+> Use a trusted LAN or explicitly enable access over your private Tailscale network.
+
+For step-by-step phone setup, see [Quick start: LAN or Tailscale](docs/QUICK_START.md),
+including native Node.js and Docker instructions.
 
 ## How it works
 
@@ -33,8 +36,9 @@ sequenceDiagram
 
 - **Discovery.** mDNS/DNS-SD service `_notifly._tcp`, with the server's stable id in a TXT
   record so the app can find it again after its IP changes. Users can also type the address.
-- **Pairing.** A one-time, 10-minute code printed by the server's CLI. Proving you can run a
-  command on the server is what authorizes a phone. The app gets a long-lived per-device token;
+- **Pairing.** A one-time, 10-minute code printed by the server's CLI, together with the
+  server's certificate fingerprint. Proving you can run a command on the server is what
+  authorizes a phone. The app gets a long-lived per-device token;
   the server stores only its SHA-256 hash.
 - **Sync.** The app uploads rows from its existing `pending_changes` queue. Only confirmed
   transactions, and only the fields in the app's `SyncTransaction` allow-list, are accepted;
@@ -44,23 +48,38 @@ sequenceDiagram
 
 ## Quick start
 
-You need Docker with Compose on an always-on Linux machine (a Raspberry Pi 4/5, NAS or home
+You need Docker with Compose 2.24 or later on an always-on Linux machine (a Raspberry Pi 4/5, NAS or home
 server). Images are built for `linux/amd64` and `linux/arm64`.
 
 ```sh
 git clone https://github.com/kryoware/notifly-server.git
 cd notifly-server
+mkdir -p secrets && openssl rand -base64 48 > secrets/notifly-db.key
 docker compose up -d
-docker compose logs -f        # wait for "listening on http://*:6684"
+docker compose logs -f        # wait for "listening on https://*:6684"
 ```
+
+The database is encrypted at rest and the server will not start without a key. Create the
+key once, as above; Compose mounts it as the secret `notifly_db_key`. Keep it outside the
+data volume and your backups. If you lose it, the data cannot be recovered.
+
+The server always serves HTTPS. On first start it creates a self-signed certificate in
+`<data dir>/tls/` and prints its fingerprint in the startup log.
 
 Pair a phone:
 
 ```sh
 docker compose exec notifly-server notifly pair
+# Certificate fingerprint: C721 9433 1618 8673 A89E 1E29
 # Pairing code: 7K3M-Q9TD
 # Valid once, for 10 minutes. Enter it in the notifly app.
 ```
+
+In the app, open Settings, Self-hosted server, and enter `https://<server-ip>:6684`. Choose
+Check server and compare the fingerprint it shows with the one above. Only if they match,
+enter a device name and the pairing code, then choose Pair. The app uploads all confirmed
+transactions and keeps syncing new changes while it runs. The fingerprint is also shown in
+the dashboard pairing panel.
 
 Manage devices:
 
@@ -74,19 +93,51 @@ Revoking stops a device from syncing; transactions it already synced stay on the
 
 ### Without host networking
 
-mDNS is multicast, so the compose file uses `network_mode: host`, as Home Assistant does.
-Docker Desktop on macOS and Windows cannot pass multicast to your LAN. There, publish the port
-and disable mDNS; the app connects with a typed address instead:
+mDNS is multicast, so the default compose file uses host networking. On Docker Desktop,
+use the supplied desktop configuration instead. It inherits the same storage and security
+settings, publishes the API on localhost, and disables mDNS:
 
-```yaml
-services:
-  notifly-server:
-    # network_mode: host
-    ports:
-      - '6684:6684'
-    environment:
-      NOTIFLY_MDNS_ENABLED: 'false'
+```sh
+docker compose -f compose.desktop.yaml up -d --build --wait
+docker compose -f compose.desktop.yaml exec notifly-server notifly pair
 ```
+
+For a phone to connect, set `NOTIFLY_BIND_ADDRESS` in `.env` to this machine's LAN IPv4
+address, then run the same `up` command and enter that address in the app. Allow the port
+only from your trusted LAN in the host firewall. Docker Desktop can replace a client's
+source address with a private gateway address, so the server's LAN filter cannot replace
+the host firewall. Keep the default localhost binding when LAN access is unnecessary.
+
+Use `-f compose.desktop.yaml` for every subsequent Compose command, including backups and
+updates. Both configurations use the same `notifly-data` volume under the same project name;
+stop one before switching to the other. Changing the project name selects a different volume.
+
+### Operational checks
+
+```sh
+docker compose ps
+docker compose exec notifly-server node dist/healthcheck.js
+```
+
+`healthy` confirms HTTP and database availability. Health failures alone do not restart a
+running container; `restart: unless-stopped` restarts exited processes. Monitor health and
+available disk space on the host. Container logs rotate at 10 MB with three files retained.
+
+Run the same Docker validation as CI after building the image:
+
+```sh
+docker compose build
+npm run test:docker
+```
+
+The test needs Node.js and Docker Compose. It uses isolated containers and a temporary volume
+with synthetic data, checks sync and recovery, and removes its test data on completion.
+
+Before updating, take an online backup, copy it off the machine, and verify recovery on an
+isolated instance. Keep the previous image for rollback; after a schema migration, rolling
+back the image may also require restoring its matching pre-update backup. Backups contain
+financial data and token hashes; restrict access. They are encrypted with the database key,
+so store the key separately from them.
 
 ### Updating and backups
 
@@ -102,14 +153,82 @@ docker compose exec notifly-server notifly backup /data/backups/notifly.db
 docker compose cp notifly-server:/data/backups/notifly.db ./notifly-backup.db
 ```
 
+`notifly backup` writes an encrypted copy that uses the same key as the live database.
 To restore, stop the server, replace `/data/notifly.db` with the backup (and remove any
-`notifly.db-wal` / `-shm` files next to it), then start it again. The database holds personal
-financial data in plain form; keep backups somewhere private.
+`notifly.db-wal` / `-shm` files next to it), then start it again with the same key. The
+database holds personal financial data; keep backups and the key somewhere private. An existing
+plaintext database is encrypted automatically on the first start with a key.
 
 ## Configuration
 
+### Web dashboard
+
+The image serves the dashboard at `https://<server>:6684/dashboard/`. A browser warns about
+the self-signed certificate unless you supply your own; compare its fingerprint with the one in
+the startup log first.
+It includes Overview, Devices, Webhooks, Ledger, Insights, and Ask your ledger. All resources
+and the Geist font are served locally; the browser needs no third-party CDN.
+
+```sh
+docker compose exec notifly-server notifly admin-token
+```
+
+This command enables administrator approval and prints a high-entropy administrator token
+once. Enter it on the dashboard. It remains in that tab's memory, never browser storage.
+Running the command again rotates the token and invalidates the old one. Use HTTPS on a
+shared LAN: an administrator token authorizes ledger access and device/integration management.
+
+After enabling administration, **all existing devices need approval**. Their stored data is
+retained. The first approved device is the primary sync device; it cannot be revoked through
+the dashboard, HTTP API, or CLI. Choose it carefully. Other approved devices can create manual
+entries through the v2 ledger API but cannot upload automatic sync batches. Until administration
+is enabled, existing v1 pairing and sync behavior remains unchanged.
+
+Device presence means contact within the last two minutes, refreshed every 30 seconds on
+Overview and Devices. Linked status means approved, not currently connected. No background
+phone heartbeat is assumed. Revoking a secondary device retains its ledger entries.
+
+Manual and webhook entries belong to the primary device's shared ledger but have independent
+UUIDs, so they never overwrite Android Room ids. They are visible through the dashboard and
+v2 ledger API; the existing Android v1 sync queue does not automatically download them.
+The dashboard displays the latest 200 entries; Insights covers the full shared ledger.
+
+### Webhook integrations
+
+Create a connection on Webhooks and save its credential when shown. Send a strict transaction
+JSON object with a unique `eventId` to the displayed `/api/v2/webhooks/<id>/transactions`
+endpoint using `Authorization: Bearer <credential>`. Amounts are integer centavos, not decimal
+pesos. Exact retries return the original id; changed payloads reusing an eventId return 409.
+Webhook credentials cannot read the ledger or manage the server. Revocation rejects future
+requests immediately. Webhooks remain LAN-only; do not expose this service to public senders.
+
+### Insights and AI reports
+
+Insights ports the app's 7/15/30-day, month-to-date, year-to-date and full prior-year cash-flow calculations,
+category breakdowns, zero-filled daily/monthly spending, largest expenses and year highlights.
+Transfer principal is excluded; transfer fees count as spending. Browser-local time zone and
+calendar boundaries are used, and money totals exceeding the safe integer range are rejected.
+Account balances, budgets, pay schedules and category parent relationships remain on-device.
+
+AI chat is optional. Set the `NOTIFLY_AI_*` variables below in `.env` and recreate the container.
+It supports [OpenAI-compatible Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+and [Anthropic-compatible Messages](https://platform.claude.com/docs/en/api/messages/create).
+Set the provider, model id, API key and optionally the base URL; provider keys stay server-side.
+Use HTTPS endpoints; HTTP is accepted only for a model in the server's own loopback namespace.
+Inside Docker, host localhost is not container localhost.
+
+Each send requires explicit UI consent and attaches period aggregates, category names,
+the user's question and recent conversation. Individual transactions and merchant titles are
+not automatically attached. Questions and chat may still contain sensitive information you
+type yourself. The model cannot change ledger entries or permissions. Chat remains in tab
+memory and can be downloaded as a plain-text report. Check AI-generated claims against Insights.
+
+### Server settings
+
 Set these in `compose.yaml` or a `.env` file next to it (see [.env.example](.env.example)).
-All are optional.
+Compose loads that optional file into the container. All are optional except the database key.
+Custom TLS files must be mounted read-only at the configured paths, readable by the
+container's `node` user.
 
 | Variable                              | Default                | Purpose                                                                                     |
 | ------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------- |
@@ -119,7 +238,9 @@ All are optional.
 | `NOTIFLY_ALLOWED_NETWORKS`            | private and link-local | Comma-separated client CIDRs; loopback is always allowed. Add `100.64.0.0/10` for Tailscale |
 | `NOTIFLY_MDNS_ENABLED`                | `true`                 | Advertise `_notifly._tcp`                                                                   |
 | `NOTIFLY_MDNS_INTERFACES`             | all                    | Comma-separated interfaces to advertise on, e.g. `eth0`                                     |
-| `NOTIFLY_TLS_CERT_FILE` / `_KEY_FILE` | unset (HTTP)           | Serve HTTPS with your own PEM certificate and key                                           |
+| `NOTIFLY_DATABASE_KEY_FILE`           | required (one of two)  | File holding the database encryption key; Compose sets `/run/secrets/notifly_db_key`        |
+| `NOTIFLY_DATABASE_KEY`                | required (one of two)  | The key itself, at least 32 characters. Prefer the file                                     |
+| `NOTIFLY_TLS_CERT_FILE` / `_KEY_FILE` | self-signed            | Optional. Serve HTTPS with your own PEM certificate and key instead                         |
 | `NOTIFLY_PAIRING_CODE_TTL_MINUTES`    | `10`                   | Pairing code lifetime (1–60)                                                                |
 | `NOTIFLY_API_DOCS`                    | `false`                | Serve Swagger UI at `/api/docs`                                                             |
 | `NOTIFLY_LOG_LEVEL`                   | `log`                  | `error`, `warn`, `log`, `debug` or `verbose` (one line per request)                         |
@@ -133,11 +254,13 @@ Invalid values stop the server at startup with a list of every problem.
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). The threat model
 is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
-- **Transport.** Plain HTTP by default, like most LAN appliances. Anyone on the same network
-  who can capture traffic could read synced transactions and the device token. Use
-  `NOTIFLY_TLS_*` if your network is not trusted (shared Wi-Fi, IoT VLANs).
-- **Storage.** Synced transactions are stored unencrypted in SQLite on your server. Deleting a
-  transaction in the app erases its financial fields on the server and keeps only an id.
+- **Transport.** Always HTTPS. Without `NOTIFLY_TLS_*` the server creates a self-signed
+  certificate in `<data dir>/tls/`. The app shows its fingerprint before pairing; pair only if
+  it matches the one in the startup log, `notifly pair` or the dashboard. After pairing the app
+  pins that certificate key, so replacing `<data dir>/tls/` requires pairing again.
+- **Storage.** The SQLite database and its backups are encrypted at rest with a key you
+  provide. Keep the key outside the data volume and backups; losing it loses the data.
+  Deleting a transaction in the app erases its financial fields on the server and keeps only an id.
 - **Authentication.** 256-bit random device tokens, stored hashed. Pairing is limited to
   5 attempts a minute per address and a code works once; issuing a new code cancels the old one.
 - **Container.** Runs as an unprivileged user with a read-only root filesystem, no Linux
@@ -150,7 +273,7 @@ Requires Node.js 26 (see `.node-version`).
 
 ```sh
 npm ci --ignore-scripts
-npm run start:dev                       # http://localhost:6684, data in ./data
+npm run start:dev                       # https://localhost:6684, data in ./data (set NOTIFLY_DATABASE_KEY_FILE)
 npm run build && npm run cli -- pair    # admin CLI against ./data
 npm run check                           # format, lint, typecheck, unit and e2e tests
 ```

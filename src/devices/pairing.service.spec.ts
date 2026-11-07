@@ -14,7 +14,10 @@ describe('PairingService and DevicesService', () => {
 
   beforeEach(() => {
     const db = createTestDatabase();
-    pairing = new PairingService(db, loadAppConfig({ NOTIFLY_PAIRING_CODE_TTL_MINUTES: '10' }));
+    pairing = new PairingService(
+      db,
+      loadAppConfig({ NOTIFLY_DATABASE_FILE: ':memory:', NOTIFLY_PAIRING_CODE_TTL_MINUTES: '10' }),
+    );
     devices = new DevicesService(db);
   });
 

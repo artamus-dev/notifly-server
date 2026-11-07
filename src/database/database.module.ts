@@ -9,7 +9,7 @@ import { createDatabase, DATABASE, openSqlite, SQLITE } from './database.js';
     {
       provide: SQLITE,
       inject: [appConfig.KEY],
-      useFactory: (config: AppConfigType) => openSqlite(config.databaseFile),
+      useFactory: (config: AppConfigType) => openSqlite(config.databaseFile, config.databaseKey),
     },
     {
       provide: DATABASE,

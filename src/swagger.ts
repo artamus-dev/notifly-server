@@ -14,6 +14,14 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
       {
         type: 'http',
         scheme: 'bearer',
+        description: 'Administrator credential issued by notifly admin-token',
+      },
+      'admin',
+    )
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
         description: 'Device token returned by POST /api/v1/devices',
       },
       'device',
