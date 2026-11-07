@@ -1,4 +1,5 @@
 import { ConfigType, registerAs } from '@nestjs/config';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { assertValidNetworks } from '../network/address-matcher.js';
 
@@ -28,6 +29,8 @@ export interface AppConfig {
   dataDir: string;
   /** SQLite file, or `:memory:` for tests. */
   databaseFile: string;
+  /** Encryption key, at least 32 characters. Undefined only for `:memory:` databases. */
+  databaseKey: string | undefined;
   allowedNetworks: string[];
   mdns: { enabled: boolean; interfaces: string[] };
   tls: { certFile: string; keyFile: string } | undefined;
@@ -98,12 +101,40 @@ export function loadAppConfig(env: Env = process.env): AppConfig {
     errors.push('NOTIFLY_SERVER_NAME must be at most 63 characters (a DNS-SD instance name limit)');
   }
 
+  const databaseFile = read('NOTIFLY_DATABASE_FILE') ?? join(dataDir, 'notifly.db');
+  const keyPath = read('NOTIFLY_DATABASE_KEY_FILE');
+  const keyLiteral = read('NOTIFLY_DATABASE_KEY');
+  let databaseKey: string | undefined;
+  let keyVariable = 'NOTIFLY_DATABASE_KEY';
+  if (keyPath && keyLiteral) {
+    errors.push(
+      'NOTIFLY_DATABASE_KEY_FILE and NOTIFLY_DATABASE_KEY are mutually exclusive; set only one',
+    );
+  } else if (keyPath) {
+    keyVariable = 'NOTIFLY_DATABASE_KEY_FILE';
+    try {
+      databaseKey = readFileSync(keyPath, 'utf8').trimEnd();
+    } catch {
+      errors.push('NOTIFLY_DATABASE_KEY_FILE could not be read');
+    }
+  } else {
+    databaseKey = keyLiteral;
+  }
+  if (databaseKey !== undefined && databaseKey.length < 32) {
+    errors.push(`${keyVariable} must be at least 32 characters`);
+  } else if (!keyPath && !keyLiteral && databaseFile !== ':memory:') {
+    errors.push(
+      'NOTIFLY_DATABASE_KEY_FILE or NOTIFLY_DATABASE_KEY is required; the database is encrypted at rest',
+    );
+  }
+
   const config: AppConfig = {
     port: integer('NOTIFLY_PORT', DEFAULT_PORT, 1, 65_535),
     host: read('NOTIFLY_HOST'),
     serverName,
     dataDir,
-    databaseFile: read('NOTIFLY_DATABASE_FILE') ?? join(dataDir, 'notifly.db'),
+    databaseFile,
+    databaseKey,
     allowedNetworks,
     mdns: {
       enabled: boolean('NOTIFLY_MDNS_ENABLED', true),

@@ -38,6 +38,9 @@ export class DeviceAuthGuard implements CanActivate {
       throw new UnauthorizedException('A valid device token is required. Pair this device first.');
     }
     request.device = device;
+    if (!(request.method === 'GET' && /^\/api\/v[12]\/devices\/me\/?$/.test(request.path))) {
+      this.devices.requireApproved(device.id);
+    }
     return true;
   }
 }

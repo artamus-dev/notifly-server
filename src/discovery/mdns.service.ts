@@ -37,7 +37,7 @@ export class MdnsAdvertiser implements OnApplicationShutdown {
           version: this.server.version,
           api: API_VERSIONS.join(','),
           path: '/api',
-          scheme: this.config.tls ? 'https' : 'http',
+          scheme: 'https',
         },
       });
       this.service.on('name-change' as never, (name: string) =>

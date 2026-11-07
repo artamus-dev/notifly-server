@@ -6,13 +6,17 @@ import type { Device } from '../database/schema.js';
 import { SyncChangesResponseDto } from './dto/sync-changes-response.dto.js';
 import { SyncChangesDto } from './dto/sync-changes.dto.js';
 import { TransactionsService } from './transactions.service.js';
+import { DevicesService } from '../devices/devices.service.js';
 
 @ApiTags('sync')
 @ApiBearerAuth('device')
 @ApiDeviceErrors()
 @Controller('sync')
 export class SyncController {
-  constructor(private readonly transactions: TransactionsService) {}
+  constructor(
+    private readonly transactions: TransactionsService,
+    private readonly devices: DevicesService,
+  ) {}
 
   @ApiOperation({
     summary: 'Push pending changes',
@@ -24,6 +28,7 @@ export class SyncController {
   @Post('changes')
   @HttpCode(HttpStatus.OK)
   push(@CurrentDevice() device: Device, @Body() body: SyncChangesDto): SyncChangesResponseDto {
+    this.devices.requireSync(device.id);
     return { results: this.transactions.applyChanges(device.id, body.changes) };
   }
 }

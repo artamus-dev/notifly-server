@@ -73,7 +73,7 @@ describe('notifly server (e2e)', () => {
       serverId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       name: 'Notifly',
       version: expect.any(String),
-      apiVersions: ['1'],
+      apiVersions: ['1', '2'],
     });
   });
 

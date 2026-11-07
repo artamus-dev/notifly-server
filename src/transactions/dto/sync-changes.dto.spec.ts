@@ -40,6 +40,10 @@ describe('SyncChangesDto', () => {
     expect(errors(withTransaction({ type: 'TRANSFER', feeMinor: 1_500 }))).toEqual([]);
   });
 
+  it('accepts the largest JS Date timestamp', () => {
+    expect(errors(withTransaction({ occurredAtMillis: 8_640_000_000_000_000 }))).toEqual([]);
+  });
+
   it('rejects fields outside the sync allow-list', () => {
     expect(errors(withTransaction({ note: 'device-only', captureId: 5 }))).toEqual([
       'changes.0.transaction.note:whitelistValidation',
@@ -57,6 +61,12 @@ describe('SyncChangesDto', () => {
     ['blank title', { title: '   ' }, 'title:isNotEmpty'],
     ['fee on an expense', { feeMinor: 5 }, 'feeMinor:feeOnlyOnTransfers'],
     ['negative fee', { type: 'TRANSFER', feeMinor: -1 }, 'feeMinor:min'],
+    ['null fee', { type: 'TRANSFER', feeMinor: null }, 'feeMinor:isInt'],
+    [
+      'a date beyond the JS Date range',
+      { occurredAtMillis: 8_640_000_000_000_001 },
+      'occurredAtMillis:max',
+    ],
     [
       'amount plus fee beyond 2^53 - 1',
       { type: 'TRANSFER', amountMinor: Number.MAX_SAFE_INTEGER, feeMinor: 1 },

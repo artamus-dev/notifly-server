@@ -12,6 +12,9 @@
 *.db-shm
 *.db-wal
 
+# Database encryption key files never belong in git
+secrets/
+
 # Environment
 .env
 .env.*
@@ -23,3 +26,7 @@
 .idea
 .vscode/*
 !.vscode/extensions.json
+
+# Local browser verification artifacts
+/.playwright-cli/
+/.impeccable/review/

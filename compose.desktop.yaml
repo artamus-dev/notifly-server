@@ -1,0 +1,24 @@
+# Docker Desktop / manual-address deployment. Run this file on its own with -f.
+name: notifly
+
+services:
+  notifly-server:
+    extends:
+      file: compose.yaml
+      service: notifly-server
+    network_mode: bridge
+    ports:
+      - '${NOTIFLY_BIND_ADDRESS:-127.0.0.1}:${NOTIFLY_PORT:-6684}:${NOTIFLY_PORT:-6684}'
+    environment:
+      NOTIFLY_MDNS_ENABLED: 'false'
+      # A host LAN address is not an address inside the bridge container.
+      NOTIFLY_HOST: 0.0.0.0
+
+# Same key as compose.yaml; create it once: openssl rand -base64 48 > secrets/notifly-db.key
+# Keep it out of the data volume and backups. Losing it makes the database unrecoverable.
+secrets:
+  notifly_db_key:
+    file: ./secrets/notifly-db.key
+
+volumes:
+  notifly-data:

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { check, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 import { TransactionType } from '../transactions/transaction-type.js';
 
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -78,3 +78,52 @@ export const transactions = sqliteTable(
 
 export type Device = typeof devices.$inferSelect;
 export type TransactionRow = typeof transactions.$inferSelect;
+
+export const deviceApprovals = sqliteTable('device_approvals', {
+  deviceId: text('device_id')
+    .primaryKey()
+    .references(() => devices.id),
+  approvedAt: timestamp('approved_at'),
+});
+
+export const webhooks = sqliteTable('webhooks', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: timestamp('created_at').notNull(),
+  revokedAt: timestamp('revoked_at'),
+  lastSeenAt: timestamp('last_seen_at'),
+});
+
+/** Independent UUIDs keep manual/webhook entries out of the app's Room id space. */
+export const ledgerEntries = sqliteTable(
+  'ledger_entries',
+  {
+    id: text('id').primaryKey(),
+    primaryDeviceId: text('primary_device_id')
+      .notNull()
+      .references(() => devices.id),
+    sourceId: text('source_id').notNull(),
+    eventId: text('event_id').notNull(),
+    title: text('title').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    currency: text('currency').notNull(),
+    type: text('type').notNull(),
+    category: text('category').notNull(),
+    occurredAtMillis: integer('occurred_at_millis').notNull(),
+    feeMinor: integer('fee_minor').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  (table) => [
+    unique('entries_source_event').on(table.sourceId, table.eventId),
+    check(
+      'entries_money_valid',
+      sql`${table.amountMinor} >= 1 AND ${table.amountMinor} <= 9007199254740991 AND ${table.feeMinor} >= 0 AND ${table.feeMinor} <= 9007199254740991 - ${table.amountMinor}`,
+    ),
+    check(
+      'entries_type_valid',
+      sql`${table.type} IN ('INCOME', 'EXPENSE', 'TRANSFER') AND (${table.type} = 'TRANSFER' OR ${table.feeMinor} = 0)`,
+    ),
+    check('entries_currency_valid', sql`${table.currency} = 'PHP'`),
+  ],
+);

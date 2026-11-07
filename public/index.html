@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Notifly · Your ledger</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <aside class="rail">
+      <a class="brand" href="#overview"
+        ><span class="brand-mark" aria-hidden="true"></span>Notifly</a
+      >
+      <span class="rail-caption">Your private ledger</span>
+      <nav aria-label="Main navigation">
+        <a href="#overview"><span class="icon icon-house" aria-hidden="true"></span>Overview</a>
+        <a href="#devices"><span class="icon icon-devices" aria-hidden="true"></span>Devices</a>
+        <a href="#webhooks"><span class="icon icon-plugs" aria-hidden="true"></span>Webhooks</a>
+        <a href="#ledger"><span class="icon icon-receipt" aria-hidden="true"></span>Ledger</a>
+        <a href="#insights"><span class="icon icon-chart" aria-hidden="true"></span>Insights</a>
+        <a href="#chat"><span class="icon icon-chat" aria-hidden="true"></span>Ask your ledger</a>
+      </nav>
+      <div class="rail-bottom">
+        <p id="server-name">Self-hosted. Yours.</p>
+        <button id="theme" class="quiet">Switch theme</button
+        ><button id="logout" class="quiet" hidden>Sign out</button>
+      </div>
+    </aside>
+    <main id="content" tabindex="-1">
+      <header class="topbar">
+        <span id="connection">Not connected</span><span>Notifly server</span>
+      </header>
+      <div id="notice" role="status" aria-live="polite" hidden></div>
+      <section id="login" class="login">
+        <span class="brand-mark large" aria-hidden="true"></span>
+        <h1>A little closer<br />to your ledger.</h1>
+        <p>Manage the devices and connections you trust, all in one private place.</p>
+        <form id="login-form">
+          <label for="admin-token">Administrator token</label
+          ><input
+            id="admin-token"
+            type="password"
+            autocomplete="off"
+            required
+            spellcheck="false"
+            aria-describedby="token-help"
+          />
+          <p id="token-help" class="hint">
+            Run <code>notifly admin-token</code> on the server to create a token. It stays in this
+            tab’s memory.
+          </p>
+          <button type="submit">Open dashboard</button>
+        </form>
+      </section>
+      <div id="workspace" hidden>
+        <div class="page-heading">
+          <div>
+            <h1 id="page-title">Your ledger, in good hands.</h1>
+            <p id="page-description">Review access. Keep incoming entries in view.</p>
+          </div>
+          <button id="refresh" class="secondary">Refresh</button>
+        </div>
+        <div id="page" aria-live="polite"></div>
+      </div>
+    </main>
+  </body>
+</html>

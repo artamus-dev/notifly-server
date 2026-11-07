@@ -7,24 +7,43 @@ services:
     # image: ghcr.io/kryoware/notifly-server:0.1
     build: .
     image: notifly-server:local
-    container_name: notifly-server
     restart: unless-stopped
     # Host networking lets the app find the server with mDNS (like Home Assistant).
     # Docker Desktop on macOS/Windows cannot do this; see README "Without host networking".
     network_mode: host
+    env_file:
+      - path: .env
+        required: false
     environment:
       NOTIFLY_SERVER_NAME: ${NOTIFLY_SERVER_NAME:-Notifly}
       NOTIFLY_PORT: ${NOTIFLY_PORT:-6684}
       NOTIFLY_LOG_LEVEL: ${NOTIFLY_LOG_LEVEL:-log}
+      NOTIFLY_DATABASE_KEY_FILE: /run/secrets/notifly_db_key
       # Optional; see .env.example for every setting.
       # NOTIFLY_ALLOWED_NETWORKS: 192.168.1.0/24
       # NOTIFLY_MDNS_INTERFACES: eth0
+      # The server self-signs its HTTPS cert in /data/tls unless you set both:
+      # NOTIFLY_TLS_CERT_FILE: /run/secrets/notifly_tls_cert
+      # NOTIFLY_TLS_KEY_FILE: /run/secrets/notifly_tls_key
+    secrets:
+      - notifly_db_key
     volumes:
       - notifly-data:/data
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+# Database encryption key. Create it once: openssl rand -base64 48 > secrets/notifly-db.key
+# Keep it out of the data volume and backups. Losing it makes the database unrecoverable.
+secrets:
+  notifly_db_key:
+    file: ./secrets/notifly-db.key
 
 volumes:
   notifly-data:

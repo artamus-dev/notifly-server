@@ -47,6 +47,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY drizzle ./drizzle
 COPY package.json ./
+COPY public ./public
 COPY --chmod=755 docker/notifly /usr/local/bin/notifly
 
 USER node

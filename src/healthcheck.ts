@@ -1,11 +1,9 @@
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { request } from 'node:https';
 import { loadAppConfig } from './config/app.config.js';
 
 // Container HEALTHCHECK: `node dist/healthcheck.js`. Exits 0 when /api/health returns 200.
 const config = loadAppConfig();
 const wildcard = !config.host || config.host === '0.0.0.0' || config.host === '::';
-const request = config.tls ? httpsRequest : httpRequest;
 
 const req = request(
   {

@@ -4,3 +4,7 @@ node_modules
 drizzle/meta
 package-lock.json
 openapi.json
+.playwright-cli
+.impeccable/review
+.impeccable/build
+.serena

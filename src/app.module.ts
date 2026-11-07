@@ -9,6 +9,7 @@ import { DiscoveryModule } from './discovery/discovery.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ServerModule } from './server/server.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
+import { ManagementModule } from './management/management.module.js';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     DiscoveryModule,
     DevicesModule,
     TransactionsModule,
+    ManagementModule,
   ],
   providers: [
     {
