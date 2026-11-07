@@ -144,19 +144,19 @@ Authorization: Bearer nfy_…
 }
 ```
 
-| Field              | Source in the app                   | Rules                                                                      |
-| ------------------ | ----------------------------------- | -------------------------------------------------------------------------- |
-| `changeId`         | `PendingChangeEntity.id`            | integer ≥ 1                                                                |
-| `transactionId`    | `PendingChangeEntity.transactionId` | integer ≥ 1                                                                |
-| `operation`        | `PendingChangeEntity.operation`     | `UPSERT` or `DELETE`                                                       |
-| `transaction`      | `Transaction.toSyncTransaction()`   | UPSERT only; `id` must equal `transactionId`                               |
-| `title`            | `SyncTransaction.title`             | 1–1000 characters after trimming                                           |
-| `amountMinor`      | `SyncTransaction.amountMinor`       | integer ≥ 1, centavos                                                      |
-| `currency`         | `SyncTransaction.currency`          | `PHP`                                                                      |
-| `type`             | `SyncTransaction.type`              | `INCOME`, `EXPENSE` or `TRANSFER`                                          |
-| `category`         | `SyncTransaction.category`          | 1–200 characters after trimming                                            |
-| `occurredAtMillis` | `SyncTransaction.occurredAtMillis`  | integer ≥ 0, Unix epoch ms                                                 |
-| `feeMinor`         | `SyncTransaction.feeMinor`          | integer ≥ 0, only non-zero on `TRANSFER`; may be omitted (kotlinx default) |
+| Field              | Source in the app                   | Rules                                                                                    |
+| ------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------- |
+| `changeId`         | `PendingChangeEntity.id`            | integer ≥ 1                                                                              |
+| `transactionId`    | `PendingChangeEntity.transactionId` | integer ≥ 1                                                                              |
+| `operation`        | `PendingChangeEntity.operation`     | `UPSERT` or `DELETE`                                                                     |
+| `transaction`      | `Transaction.toSyncTransaction()`   | UPSERT only; `id` must equal `transactionId`                                             |
+| `title`            | `SyncTransaction.title`             | 1–1000 characters after trimming                                                         |
+| `amountMinor`      | `SyncTransaction.amountMinor`       | integer ≥ 1, centavos                                                                    |
+| `currency`         | `SyncTransaction.currency`          | `PHP`                                                                                    |
+| `type`             | `SyncTransaction.type`              | `INCOME`, `EXPENSE` or `TRANSFER`                                                        |
+| `category`         | `SyncTransaction.category`          | 1–200 characters after trimming                                                          |
+| `occurredAtMillis` | `SyncTransaction.occurredAtMillis`  | integer 0–8.64 × 10^15, Unix epoch ms (the JavaScript `Date` range)                      |
+| `feeMinor`         | `SyncTransaction.feeMinor`          | integer ≥ 0, only non-zero on `TRANSFER`; may be omitted (kotlinx default), never `null` |
 
 Integers are capped at 2^53 − 1 because JSON numbers are exact only up to there; larger
 values (and `amountMinor + feeMinor` above it) are rejected, never rounded. **Any property not

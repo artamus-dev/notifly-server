@@ -87,6 +87,19 @@ describe('app Insights port', () => {
     expect(result.noSpendDays).toBe(15);
     expect(result.busiestWeekday).toBeNull();
   });
+  it('skips stored rows outside the Date range instead of failing the report', () => {
+    const result = calculateInsights(
+      [
+        row(),
+        row({ id: 'bad', title: '[TEST] Out of range', occurredAtMillis: 8_640_000_000_000_001 }),
+      ],
+      '30',
+      'UTC',
+      now,
+    );
+    expect(result.spendingMinor).toBe(10000);
+    expect(result.incomeMinor).toBe(0);
+  });
   it('rejects unsafe aggregate sums instead of rounding', () => {
     expect(() =>
       calculateInsights([row({ amountMinor: Number.MAX_SAFE_INTEGER }), row()], '30', 'UTC', now),

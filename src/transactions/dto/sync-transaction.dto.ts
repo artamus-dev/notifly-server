@@ -3,12 +3,12 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
-  IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
   Validate,
+  ValidateIf,
   ValidatorConstraint,
   type ValidationArguments,
   type ValidatorConstraintInterface,
@@ -16,6 +16,9 @@ import {
 import { ApiInt64Property, ApiInt64PropertyOptional } from '../../common/api-docs.js';
 import { MAX_SAFE_INTEGER, Trim } from '../../common/validation.js';
 import { SUPPORTED_CURRENCIES, TransactionType } from '../transaction-type.js';
+
+// A JS Date holds at most this many ms; larger stored values break insights.
+const MAX_DATE_MILLIS = 8_640_000_000_000_000;
 
 @ValidatorConstraint({ name: 'feeOnlyOnTransfers' })
 class FeeOnlyOnTransfers implements ValidatorConstraintInterface {
@@ -86,15 +89,15 @@ export class SyncTransactionDto {
   category: string;
 
   /** When the money moved, in Unix epoch milliseconds. @example 1761638400000 */
-  @ApiInt64Property()
+  @ApiInt64Property({ maximum: MAX_DATE_MILLIS })
   @IsInt()
   @Min(0)
-  @Max(MAX_SAFE_INTEGER)
+  @Max(MAX_DATE_MILLIS)
   occurredAtMillis: number;
 
   /** Transfer fee in minor units, charged on top of amountMinor. Omitted means 0. */
   @ApiInt64PropertyOptional({ default: 0 })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(0)
   @Max(MAX_SAFE_INTEGER)

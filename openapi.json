@@ -1223,7 +1223,7 @@
             "description": "When the money moved, in Unix epoch milliseconds.",
             "example": 1761638400000,
             "minimum": 0,
-            "maximum": 9007199254740991,
+            "maximum": 8640000000000000,
             "format": "int64"
           },
           "feeMinor": {
@@ -1416,7 +1416,7 @@
             "description": "When the money moved, in Unix epoch milliseconds.",
             "example": 1761638400000,
             "minimum": 0,
-            "maximum": 9007199254740991,
+            "maximum": 8640000000000000,
             "format": "int64"
           },
           "feeMinor": {

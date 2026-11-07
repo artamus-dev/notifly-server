@@ -62,17 +62,20 @@ export function calculateInsights(
       Math.min(Number(today.slice(-2)), Number(previousTo.slice(-2))) - 1,
     );
   }
-  const normalized = rows.map((row) => ({
-    ...row,
-    date: dateKey(row.occurredAtMillis),
-    income: row.type === 'INCOME' ? BigInt(row.amountMinor) : 0n,
-    spending:
-      row.type === 'TRANSFER'
-        ? BigInt(row.feeMinor)
-        : row.type === 'EXPENSE'
-          ? BigInt(row.amountMinor)
-          : 0n,
-  }));
+  // Older builds stored timestamps beyond the Date range; they fit no period, so skip them.
+  const normalized = rows
+    .filter((row) => !Number.isNaN(new Date(row.occurredAtMillis).getTime()))
+    .map((row) => ({
+      ...row,
+      date: dateKey(row.occurredAtMillis),
+      income: row.type === 'INCOME' ? BigInt(row.amountMinor) : 0n,
+      spending:
+        row.type === 'TRANSFER'
+          ? BigInt(row.feeMinor)
+          : row.type === 'EXPENSE'
+            ? BigInt(row.amountMinor)
+            : 0n,
+    }));
   const selected = normalized.filter((r) => r.date >= from && r.date <= to);
   const prior = normalized.filter((r) => r.date >= previousFrom && r.date <= previousTo);
   const sum = (items: typeof selected, key: 'income' | 'spending') =>
