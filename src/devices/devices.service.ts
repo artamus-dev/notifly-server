@@ -8,7 +8,13 @@ import {
 import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { hashSecret } from '../auth/secrets.js';
 import { InjectDatabase, type Database } from '../database/database.js';
-import { deviceApprovals, devices, serverMeta, type Device } from '../database/schema.js';
+import {
+  deviceApprovals,
+  devices,
+  serverMeta,
+  type Device,
+  type DeviceAccess,
+} from '../database/schema.js';
 
 /** `last_seen_at` is informational; writing it at most once a minute keeps reads cheap. */
 const LAST_SEEN_RESOLUTION_MS = 60_000;
@@ -62,9 +68,31 @@ export class DevicesService {
     );
   }
 
+  /** What the device may reach. Without managed access every paired device keeps v1 behavior. */
+  access(id: string): DeviceAccess {
+    return (
+      this.db.select().from(deviceApprovals).where(eq(deviceApprovals.deviceId, id)).get()
+        ?.access ?? 'LEDGER'
+    );
+  }
+
   requireApproved(id: string): void {
     if (!this.approved(id))
       throw new ForbiddenException('This device is waiting for administrator approval.');
+  }
+
+  requireLedgerAccess(id: string): void {
+    if (this.access(id) !== 'LEDGER')
+      throw new ForbiddenException('This device may only use household ledgers.');
+  }
+
+  /** Household access always needs an administrator's approval, so it fails closed without one. */
+  requireHouseholdAccess(id: string): void {
+    if (!this.managed())
+      throw new ForbiddenException(
+        'Household ledgers need device approvals. Run `notifly admin-token` on the server.',
+      );
+    this.requireApproved(id);
   }
 
   requireSync(id: string): void {
@@ -73,15 +101,22 @@ export class DevicesService {
       throw new ForbiddenException('Only the primary device may upload sync batches.');
   }
 
-  approve(id: string): void {
+  /** The first device approved for the ledger becomes the primary; household approval never does. */
+  approve(id: string, access: DeviceAccess = 'LEDGER'): void {
     this.db.transaction((tx) => {
       const device = tx.select().from(devices).where(eq(devices.id, id)).get();
       if (!device || device.revokedAt)
         throw new NotFoundException('No active device with that id.');
+      if (access === 'HOUSEHOLD' && id === this.primaryId())
+        throw new ConflictException('The primary device keeps its ledger access.');
       tx.insert(deviceApprovals)
-        .values({ deviceId: id, approvedAt: new Date() })
-        .onConflictDoUpdate({ target: deviceApprovals.deviceId, set: { approvedAt: new Date() } })
+        .values({ deviceId: id, approvedAt: new Date(), access })
+        .onConflictDoUpdate({
+          target: deviceApprovals.deviceId,
+          set: { approvedAt: new Date(), access },
+        })
         .run();
+      if (access === 'HOUSEHOLD') return;
       tx.insert(serverMeta)
         .values({ key: 'primary_device_id', value: id })
         .onConflictDoNothing()

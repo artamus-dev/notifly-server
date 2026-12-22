@@ -6,6 +6,7 @@ import { AppConfigModule } from './config/app-config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DevicesModule } from './devices/devices.module.js';
 import { DiscoveryModule } from './discovery/discovery.module.js';
+import { HouseholdsModule } from './households/households.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ServerModule } from './server/server.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
@@ -22,6 +23,7 @@ import { ManagementModule } from './management/management.module.js';
     DevicesModule,
     TransactionsModule,
     ManagementModule,
+    HouseholdsModule,
   ],
   providers: [
     {

@@ -8,6 +8,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { DevicesService } from '../devices/devices.service.js';
 import type { AuthenticatedRequest } from './current-device.decorator.js';
+import { DEVICE_SCOPE, type DeviceScope } from './device-scope.decorator.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { DEVICE_TOKEN_PATTERN } from './secrets.js';
 
@@ -41,6 +42,12 @@ export class DeviceAuthGuard implements CanActivate {
     if (!(request.method === 'GET' && /^\/api\/v[12]\/devices\/me\/?$/.test(request.path))) {
       this.devices.requireApproved(device.id);
     }
+    const scope = this.reflector.getAllAndOverride<DeviceScope | undefined>(DEVICE_SCOPE, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (scope === 'HOUSEHOLD') this.devices.requireHouseholdAccess(device.id);
+    else if (scope !== 'ANY') this.devices.requireLedgerAccess(device.id);
     return true;
   }
 }

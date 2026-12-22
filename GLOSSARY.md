@@ -19,3 +19,23 @@ _Avoid_: Confirmed transaction, imported transaction
 **Transaction match**:
 A proposed association between a transaction candidate and an existing ledger transaction representing the same financial event.
 _Avoid_: Duplicate transaction
+
+**Server owner**:
+The person who runs this server. They can read everything it stores, including household ledgers they are not in.
+_Avoid_: Household owner
+
+**Household ledger**:
+A place where several people each share confirmed transactions they choose, apart from anyone's personal ledger.
+_Avoid_: Shared ledger, joint ledger
+
+**Household member**:
+A person in a household ledger as owner, member or viewer. Their linked phones act for them.
+_Avoid_: User, device
+
+**Shared transaction**:
+A confirmed transaction its author chose to put in a household ledger. Only the author edits it.
+_Avoid_: Synced transaction, manual entry
+
+**Household-only access**:
+Approval that lets a phone use household ledgers but not the server owner's ledger.
+_Avoid_: Guest device, secondary device

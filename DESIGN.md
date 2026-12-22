@@ -220,7 +220,7 @@ Six destinations share a text-and-icon row. Icons are self-hosted Phosphor regul
 
 ### Device approval and detail
 
-Pending devices appear before linked devices and expose approval actions directly under their row. The default selected device is pending when available. Row selection uses selected fill and an accent border, with `aria-pressed` reflecting selection. Details show model, app version, paired time, contact, and permissions. Primary devices receive a protected label and no revoke control.
+Pending devices appear before linked devices and expose approval actions directly under their row. The default selected device is pending when available. Row selection uses selected fill and an accent border, with `aria-pressed` reflecting selection. A secondary “Approve for household only” button sits beside Approve, and the details panel says what each one grants. Details show model, app version, paired time, contact, and permissions. Primary devices receive a protected label and no revoke control.
 
 **The Ring-and-Check Rule.** Pending access is an open ring with “Needs approval”; linked access is a checked circle with its label. Last-contact text is a separate presence signal, never proof of approval.
 

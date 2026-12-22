@@ -4,14 +4,15 @@ The contract the notifly Android app implements to sync with a self-hosted notif
 Machine-readable schema: [`openapi.json`](../openapi.json) (regenerate with
 `npm run build && npm run openapi`). All bodies are JSON; all paths start with `/api`.
 
-| Step      | Endpoint                                   | Auth         |
-| --------- | ------------------------------------------ | ------------ |
-| Discover  | mDNS `_notifly._tcp`, `GET /api/discovery` | none         |
-| Pair      | `POST /api/v1/devices`                     | pairing code |
-| Sync      | `POST /api/v1/sync/changes`                | device token |
-| Read back | `GET /api/v1/transactions`                 | device token |
-| Self      | `GET` / `DELETE /api/v1/devices/me`        | device token |
-| Health    | `GET /api/health`                          | none         |
+| Step      | Endpoint                                                     | Auth         |
+| --------- | ------------------------------------------------------------ | ------------ |
+| Discover  | mDNS `_notifly._tcp`, `GET /api/discovery`                   | none         |
+| Pair      | `POST /api/v1/devices`                                       | pairing code |
+| Sync      | `POST /api/v1/sync/changes`                                  | device token |
+| Read back | `GET /api/v1/transactions`                                   | device token |
+| Self      | `GET` / `DELETE /api/v1/devices/me`                          | device token |
+| Health    | `GET /api/health`                                            | none         |
+| Household | `/api/v2/households…` ([section 7](#7-household-ledgers-v2)) | device token |
 
 ## 1. Discovery
 
@@ -237,23 +238,23 @@ server has no certificate yet. The dashboard shows it beside the code.
 Administrator requests use `Authorization: Bearer nfa_…`; credentials issued for devices or
 webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 
-| Method and path                        | Behavior                                                               |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| GET /api/v2/admin                      | Server identity and device approval, role and recent-contact state     |
-| POST /api/v2/admin/pairing-code        | Issue a one-time app pairing code; response includes `fingerprint`     |
-| POST /api/v2/admin/devices/:id/approve | Approve; the first approval establishes the protected primary          |
-| DELETE /api/v2/admin/devices/:id       | Revoke secondary/pending device; keep ledger data                      |
-| GET /api/v2/admin/webhooks             | List integrations without credentials or credential hashes             |
-| POST /api/v2/admin/webhooks            | `{ "name": "…" }`; return credential and endpoint once                 |
-| DELETE /api/v2/admin/webhooks/:id      | Revoke future delivery access                                          |
-| GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                   |
-| POST /api/v2/admin/ledger              | Create an idempotent manual entry                                      |
-| GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                    |
-| GET /api/v2/admin/ai                   | Provider/model and whether chat is configured; never the key           |
-| POST /api/v2/admin/ai/chat             | Question, period/time zone and at most 8 prior turns; read-only answer |
-| GET /api/v2/ledger                     | Approved device reads the latest 200 shared entries                    |
-| POST /api/v2/ledger                    | Approved device creates a manual entry                                 |
-| POST /api/v2/webhooks/:id/transactions | Deliver a transaction with that webhook's bearer credential            |
+| Method and path                        | Behavior                                                                                                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET /api/v2/admin                      | Server identity and device approval, role and recent-contact state                                                                                                               |
+| POST /api/v2/admin/pairing-code        | Issue a one-time app pairing code; response includes `fingerprint`                                                                                                               |
+| POST /api/v2/admin/devices/:id/approve | Approve; the first ledger approval establishes the protected primary. Optional body `{ "access": "HOUSEHOLD" }` limits the device to [household routes](#7-household-ledgers-v2) |
+| DELETE /api/v2/admin/devices/:id       | Revoke secondary/pending device; keep ledger data                                                                                                                                |
+| GET /api/v2/admin/webhooks             | List integrations without credentials or credential hashes                                                                                                                       |
+| POST /api/v2/admin/webhooks            | `{ "name": "…" }`; return credential and endpoint once                                                                                                                           |
+| DELETE /api/v2/admin/webhooks/:id      | Revoke future delivery access                                                                                                                                                    |
+| GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                                                                                                                             |
+| POST /api/v2/admin/ledger              | Create an idempotent manual entry                                                                                                                                                |
+| GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                                                                                                                              |
+| GET /api/v2/admin/ai                   | Provider/model and whether chat is configured; never the key                                                                                                                     |
+| POST /api/v2/admin/ai/chat             | Question, period/time zone and at most 8 prior turns; read-only answer                                                                                                           |
+| GET /api/v2/ledger                     | Device with ledger access reads the latest 200 shared entries                                                                                                                    |
+| POST /api/v2/ledger                    | Device with ledger access creates a manual entry                                                                                                                                 |
+| POST /api/v2/webhooks/:id/transactions | Deliver a transaction with that webhook's bearer credential                                                                                                                      |
 
 Manual/webhook bodies contain the existing SyncTransaction fields **except `id`**, plus an
 `eventId` of 1–128 ASCII letters, digits, underscores or hyphens. All existing money, type,
@@ -281,6 +282,143 @@ History entries are `{ "role": "user" | "assistant", "content": "…" }`, capped
 questions at 4000 chars. Calls are limited to 10 per minute per peer address and time out
 after 45 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
 Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
+
+## 7. Household ledgers (v2)
+
+A household ledger is a separate place where several people each share confirmed transactions they
+choose. It implements the server part of the app's
+[ADR 0018](https://github.com/artamus-dev/notifly/blob/master/docs/adr/0018-household-ledgers-share-contributed-transactions.md).
+It is not the "shared ledger" of section 6: household rows never appear there, in insights or in AI
+chat, and no other row ever appears in a household. The app does not use these routes yet.
+
+**The server owner can read every household row, member or not.** Every member can read every row
+too. Clients must say both before anyone creates, joins or shares.
+
+### Access
+
+Household routes need managed access (`notifly admin-token`) and an approved device; otherwise they
+return 403. The administrator approves another person's phone with `access: "HOUSEHOLD"`. Such a
+device can use only the routes in this section and `/api/v1/devices/me`. Every other device route
+returns 403, so approving a family member's phone does not show them the server owner's ledger.
+Approval never makes anyone a household member, and membership never approves a device.
+
+**A person** is one or more linked phones that act as one. Creating or joining a household makes the
+phone a person. More phones are linked with an invitation that an already linked phone confirms.
+
+Any household or invitation that is unknown, belongs to others, expired, was used, revoked or
+rejected, or has been left returns the same `404` body.
+
+| Role   | Reads all rows | Shares and edits own rows | Removes others' rows | Manages members and household |
+| ------ | -------------- | ------------------------- | -------------------- | ----------------------------- |
+| OWNER  | yes            | yes                       | yes                  | yes                           |
+| MEMBER | yes            | yes                       | no                   | no                            |
+| VIEWER | yes            | no                        | no                   | no                            |
+
+Limits: 10 members and 5 open invitations per household, 5 households and 10 phones per person.
+Reaching one returns 409.
+
+### Routes
+
+All paths start with `/api/v2`. Bodies and responses are in [`openapi.json`](../openapi.json).
+
+| Method and path                                        | Who            | Behavior                                                |
+| ------------------------------------------------------ | -------------- | ------------------------------------------------------- |
+| POST /households                                       | approved       | Create; `{ name, memberName }`; the caller is the owner |
+| GET /households, GET /households/:id                   | member         | Role, members, pending offer, dissolution time          |
+| GET /households/:id/changes                            | member         | Change feed; `after`, `limit` 1–500                     |
+| POST /households/:id/changes                           | owner, member  | Share, edit, remove; at most 500 changes                |
+| POST, GET /households/:id/invitations                  | owner          | Invite `{ role: MEMBER or VIEWER }`; list open ones     |
+| POST /households/:id/invitations/:invitationId/confirm | owner          | `{ code }`; admits the person who accepted              |
+| DELETE /households/:id/invitations/:invitationId       | owner          | Revoke, or reject the person who accepted               |
+| PATCH /households/:id/members/:memberId                | owner          | `{ role, sharedRows? }`                                 |
+| DELETE /households/:id/members/:memberId?sharedRows=   | owner or self  | Remove a member, or leave                               |
+| POST /households/:id/transfer                          | owner          | `{ memberId }`; offer ownership to a `MEMBER`           |
+| POST /households/:id/transfer/accept                   | offered        | Become owner; the old owner becomes a `MEMBER`          |
+| DELETE /households/:id/transfer                        | owner, offered | Withdraw or decline the offer                           |
+| POST, DELETE /households/:id/dissolution               | owner          | Announce the end, or cancel it                          |
+| POST /household-invitations/preview, accept, decline   | token holder   | `{ token }`, and `memberName` to accept a household     |
+| GET /household-phones, DELETE /household-phones/:id    | person         | List or unlink the person's phones                      |
+| POST, GET /household-phones/invitations                | person         | Create a phone link (cancels the previous one); list it |
+| POST /household-phones/invitations/:id/confirm         | person         | `{ code }`; links the phone that accepted               |
+| DELETE /household-phones/invitations/:id               | person         | Cancel the link, or reject the phone that accepted      |
+
+### Joining
+
+1. The owner creates an invitation and passes its `token` on outside the app. The token is shown
+   once, works for one phone and expires after 24 hours. It goes in request bodies, never in a URL.
+2. The invitee's phone calls `preview`, shows the household, owner, role and what members can see,
+   then calls `accept` or `decline`.
+3. `accept` returns a 6-digit `verificationCode` and reserves the invitation for that phone. It
+   grants nothing yet. Accepting again from the same phone returns the same code.
+4. The owner's invitation list shows the same code and the name given. The owner compares it with
+   the invitee's phone, then confirms with that code, or deletes the invitation to reject.
+5. The invitee sees the household in `GET /households` once confirmed. A `404` from `preview` with
+   no new household means it was rejected or expired.
+
+Linking a phone works the same way, except that any phone already linked to the person confirms.
+
+### Changes
+
+```json
+{
+  "changes": [
+    {
+      "changeId": "3f0c4f0e-…",
+      "syncId": "9a1d2b7c-…",
+      "baseRevision": 12,
+      "operation": "UPSERT",
+      "transaction": { "title": "…", "amountMinor": 25000, "currency": "PHP", "…": "…" }
+    }
+  ]
+}
+```
+
+`transaction` has the section 3 fields and rules, without `id`. Ids are lowercase UUIDs. `syncId` is
+the row's permanent random id and may appear once per batch. `changeId` is new for every edit. Omit
+`baseRevision` only for a row never shared in this household; `DELETE` always needs it.
+
+- The household has one revision counter. Each accepted change raises it by one, and the row takes
+  that value.
+- **`APPLIED`**: `baseRevision` was the row's current revision. `revision` is the new one.
+- **`CONFLICT`**: it was not. That row is unchanged and `current` holds the server's version (null
+  when the row is unknown). Other changes in the batch still apply. There is no last-write-wins.
+- A batch is stored in one transaction. A `400`, `403`, `404` or `409` means nothing in it was.
+- Repeating a `changeId` returns its first outcome and changes nothing.
+- Only the author edits a row. The author and the owner can remove it. Anything else returns 403.
+- Removing erases the financial fields and keeps who removed it and when. An older edit then
+  conflicts. Sharing again is an `UPSERT` whose `baseRevision` is the removal's revision; send it
+  only when the person asks for it.
+
+### Feed
+
+`GET /households/:id/changes?after=0` returns `{ revision, items, nextAfter, hasMore, members }`,
+oldest change first. A removed row has `transaction: null`. Read until `hasMore` is false, store the
+page and `nextAfter` in one local transaction, and continue from there. If `revision` is lower than
+the stored cursor, the server was replaced or restored: stop and ask the person. `members` includes
+former members whose rows remain, with `active: false`. The server returns no totals; clients add
+amounts per currency in 64-bit integers.
+
+### Leaving, roles and ownership
+
+- Ending a membership blocks reads and writes at once. It cannot erase copies already downloaded.
+- `sharedRows` is `KEEP` (default) or `REMOVE`, for leaving, removal and changing to `VIEWER`. Kept
+  rows of someone who left get a new revision, so an edit still queued on their phone conflicts.
+- Coming back is a new membership. Kept rows stay with the old one until the person shares them
+  again at their current revision.
+- The owner cannot leave. They transfer ownership or dissolve the household.
+- An owner who lost every phone is replaced on the server with
+  `notifly households transfer <household id> <member id>` (`notifly households` lists ids). The new
+  owner must be a `MEMBER` with an approved phone. Members see `ownerChangedBy: "ADMINISTRATOR"`.
+- **Pairing again makes a new person.** Reinstalling the app or replacing an only phone gives a new
+  device, which the server cannot tie to the old one. The person needs a new invitation, and an
+  `UPSERT` on a `syncId` from their old membership returns 403 for the whole batch, even after that
+  row was removed. The owner ends the stale membership with `sharedRows=REMOVE`, then the person
+  shares again under new `syncId`s. A second linked phone prevents this: link the new phone from it.
+- A household whose owner lost every phone and has no other `MEMBER` with an approved phone cannot
+  be recovered. Viewers can still read and leave.
+- Dissolving sets `dissolvesAt` 24 hours ahead. Until then members can read and remove rows, nobody
+  can join or share, and the owner can cancel. After that every household route answers 404. The
+  data is deleted on the next household request or server start.
 
 ## Android client notes
 

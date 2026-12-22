@@ -11,6 +11,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -23,6 +24,13 @@ export class NameDto {
   @IsNotEmpty()
   @MaxLength(80)
   name: string;
+}
+
+export class ApproveDeviceDto {
+  /** Omitted means `LEDGER`. `HOUSEHOLD` limits the device to household routes. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['LEDGER', 'HOUSEHOLD'])
+  access?: 'LEDGER' | 'HOUSEHOLD';
 }
 
 export class ManualEntryDto extends OmitType(SyncTransactionDto, ['id'] as const) {

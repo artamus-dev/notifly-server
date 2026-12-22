@@ -15,6 +15,13 @@
       "when": 1793256795479,
       "tag": "0001_nappy_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797938883421,
+      "tag": "0002_household_ledgers",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,9 @@
 import Sqlite from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -143,6 +146,40 @@ describe('openSqlite', () => {
 
     expect(readFileSync(file).equals(garbage)).toBe(true);
     expect(existsSync(`${file}.pre-encryption`)).toBe(false);
+  });
+
+  it('adds households to a populated 0.1.0 database without touching its data', () => {
+    const old = join(dir, 'drizzle');
+    cpSync('drizzle', old, { recursive: true });
+    const journalFile = join(old, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalFile, 'utf8')) as { entries: unknown[] };
+    writeFileSync(
+      journalFile,
+      JSON.stringify({ ...journal, entries: journal.entries.slice(0, 2) }),
+    );
+    const sqlite = track(openSqlite(file, 'k'.repeat(40)));
+    migrate(drizzle(sqlite), { migrationsFolder: old });
+    sqlite.exec(`
+      INSERT INTO devices (id, name, app_version, token_hash, created_at) VALUES ('d1', '[TEST]', '1', 'h', 1);
+      INSERT INTO device_approvals VALUES ('d1', 1);
+      INSERT INTO server_meta VALUES ('primary_device_id', 'd1');
+      INSERT INTO transactions VALUES ('d1', 1, 1, '[TEST]', 9007199254740991, 'PHP', 'EXPENSE', 'Food', 1, 0, NULL, 1, 1);
+    `);
+    const before = ['devices', 'server_meta', 'transactions'].map((t) =>
+      sqlite.prepare(`SELECT * FROM ${t}`).all(),
+    );
+
+    createDatabase(sqlite);
+
+    expect(
+      ['devices', 'server_meta', 'transactions'].map((t) =>
+        sqlite.prepare(`SELECT * FROM ${t}`).all(),
+      ),
+    ).toEqual(before);
+    expect(sqlite.prepare('SELECT * FROM device_approvals').all()).toEqual([
+      { device_id: 'd1', approved_at: 1, access: 'LEDGER' },
+    ]);
+    expect(sqlite.pragma('foreign_key_check')).toEqual([]);
   });
 
   it('opens :memory: without a key', () => {
