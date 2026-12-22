@@ -260,6 +260,8 @@ describe('household ledgers (e2e)', () => {
       { ...valid, accountId: 1 },
       { ...valid, transaction: undefined },
       { ...valid, transaction: null },
+      { ...valid, transaction: [] },
+      { ...valid, transaction: [valid.transaction] },
       { ...valid, operation: 'DELETE', baseRevision: 1 },
       { ...valid, operation: 'DELETE', transaction: undefined },
       { ...valid, baseRevision: null },

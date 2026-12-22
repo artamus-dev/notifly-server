@@ -9,6 +9,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -154,6 +155,7 @@ export class HouseholdChangeDto {
 
   /** Present for UPSERT, absent for DELETE. */
   @ValidateIf((_, value) => value !== undefined)
+  @IsObject() // ValidateNested alone accepts an array
   @ValidateNested()
   @Type(() => SharedTransactionDto)
   transaction?: SharedTransactionDto;
