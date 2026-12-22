@@ -24,7 +24,6 @@ import { CurrentDevice } from '../auth/current-device.decorator.js';
 import { AllowHouseholdDevices } from '../auth/device-scope.decorator.js';
 import { ApiDeviceErrors, ErrorResponseDto } from '../common/api-docs.js';
 import type { Device } from '../database/schema.js';
-import { ListTransactionsQueryDto } from '../transactions/dto/list-transactions-query.dto.js';
 import { HouseholdLedgerService } from './household-ledger.service.js';
 import {
   AcceptInvitationDto,
@@ -39,6 +38,7 @@ import {
   HouseholdChangesResponseDto,
   HouseholdDto,
   HouseholdFeedDto,
+  HouseholdFeedQueryDto,
   HouseholdPhoneDto,
   InvitationPreviewDto,
   InvitationTokenDto,
@@ -100,7 +100,7 @@ export class HouseholdsController {
   feed(
     @CurrentDevice() device: Device,
     @Param('id') id: string,
-    @Query() query: ListTransactionsQueryDto,
+    @Query() query: HouseholdFeedQueryDto,
   ): HouseholdFeedDto {
     return this.ledger.feed(device.id, id, query.after, query.limit);
   }

@@ -397,6 +397,20 @@ describe('household ledgers', () => {
       expect(feed(owner, home.id).items[0]!.authorMemberId).toBe(again.memberId);
     });
 
+    it('treats a phone that was paired again as a new person with new rows', () => {
+      const { owner, home } = start();
+      const { device, memberId } = join(owner, home.id);
+      const syncId = randomUUID();
+      push(device, home.id, share(syncId));
+      devices.revoke(device);
+      const { device: repaired } = join(owner, home.id);
+
+      expect(() => push(repaired, home.id, share(syncId, 1))).toThrow('Only the person');
+      households.endMembership(owner, home.id, memberId, SharedRows.REMOVE, T0);
+      expect(() => push(repaired, home.id, share(syncId, 2))).toThrow('Only the person');
+      expect(push(repaired, home.id, share(randomUUID())).outcome).toBe('APPLIED');
+    });
+
     it('stops a demoted member writing and can remove their rows', () => {
       const { owner, home } = start();
       const { device, memberId } = join(owner, home.id);

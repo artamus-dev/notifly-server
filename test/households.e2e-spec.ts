@@ -148,10 +148,22 @@ describe('household ledgers (e2e)', () => {
         .send(body);
     const [first, second] = [pair().device.id, pair().device.id];
     await approve(first, { access: 'EVERYTHING' }).expect(400);
+    await approve(first, { access: null }).expect(400);
     await approve(first).expect(201);
     await approve(second, { access: 'HOUSEHOLD' }).expect(201);
     const devices = app.get(DevicesService);
     expect([devices.access(first), devices.access(second)]).toEqual(['LEDGER', 'HOUSEHOLD']);
+  });
+
+  it('takes ledger access away from a phone limited to households later', async () => {
+    app.get(ManagementService).issueAdminToken();
+    phone('LEDGER'); // the primary
+    const { device, token } = pair();
+    app.get(DevicesService).approve(device.id);
+    await call(token, 'get', 'ledger').expect(200);
+    app.get(DevicesService).approve(device.id, 'HOUSEHOLD');
+    await call(token, 'get', 'ledger').expect(403);
+    await call(token, 'get', 'households').expect(200);
   });
 
   it('refuses household routes without administrator approval', async () => {

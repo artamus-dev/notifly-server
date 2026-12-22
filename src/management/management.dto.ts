@@ -11,6 +11,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -27,7 +28,7 @@ export class NameDto {
 
 export class ApproveDeviceDto {
   /** Omitted means `LEDGER`. `HOUSEHOLD` limits the device to household routes. */
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsIn(['LEDGER', 'HOUSEHOLD'])
   access?: 'LEDGER' | 'HOUSEHOLD';
 }

@@ -92,9 +92,9 @@ non-cacheable. The dashboard is served over HTTPS only; compare the certificate 
 before accepting a browser warning, since an intercepted admin token controls the ledger.
 
 Enabling administration explicitly switches existing devices to pending approval without
-deleting stored data. The first approval pins the primary device; service-level checks block its
+deleting stored data. The first approval for the ledger pins the primary device; service-level checks block its
 revocation by dashboard, device self-unpairing and CLI. Only the primary may upload sync batches.
-Other approved devices may read the shared ledger and create manual entries. Pending/revoked
+Other devices approved for the ledger may read the shared ledger and create manual entries. Pending/revoked
 devices cannot. Presence is inferred from contact time and is not proof of a persistent session.
 
 Webhook credentials are independent, SHA-256 hashed, write-only and immediately revocable.
@@ -140,7 +140,8 @@ Several people share one server here, so a paired phone is no longer always the 
 - **Removal.** Tombstones and replay receipts hold no financial fields. Removing a member stops
   future access only; their phone, server backups and other members' phones keep earlier copies.
 - **Administrator recovery** can change a household's owner from the server's shell, which already
-  controls the database. It is logged by id and shown to members.
+  controls the database. The command prints the change in that shell, not in the server's log. The
+  lasting record is `ownerChangedAt` and `ownerChangedBy`, which members see.
 - **Accepted:** the server owner and all members can read every shared row and member name. A
   dissolved household's data stays in the encrypted file until the next household request or restart
   after its 24-hour notice.

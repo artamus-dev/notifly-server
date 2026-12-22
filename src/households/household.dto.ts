@@ -24,6 +24,7 @@ import {
 } from 'class-validator';
 import { ApiInt64Property, ApiInt64PropertyOptional } from '../common/api-docs.js';
 import { MAX_SAFE_INTEGER, Trim } from '../common/validation.js';
+import { ListTransactionsQueryDto } from '../transactions/dto/list-transactions-query.dto.js';
 import { ChangeOperation, MAX_CHANGES_PER_REQUEST } from '../transactions/dto/sync-changes.dto.js';
 import { SyncTransactionDto } from '../transactions/dto/sync-transaction.dto.js';
 
@@ -262,6 +263,17 @@ export class HouseholdChangeResultDto {
 
 export class HouseholdChangesResponseDto {
   results: HouseholdChangeResultDto[];
+}
+
+export class HouseholdFeedQueryDto extends OmitType(ListTransactionsQueryDto, ['after'] as const) {
+  /** Return rows changed after this revision (the previous page's `nextAfter`). */
+  @ApiInt64PropertyOptional({ default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_SAFE_INTEGER)
+  after: number = 0;
 }
 
 export class HouseholdFeedDto {

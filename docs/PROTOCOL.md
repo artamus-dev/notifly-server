@@ -409,6 +409,13 @@ amounts per currency in 64-bit integers.
 - An owner who lost every phone is replaced on the server with
   `notifly households transfer <household id> <member id>` (`notifly households` lists ids). The new
   owner must be a `MEMBER` with an approved phone. Members see `ownerChangedBy: "ADMINISTRATOR"`.
+- **Pairing again makes a new person.** Reinstalling the app or replacing an only phone gives a new
+  device, which the server cannot tie to the old one. The person needs a new invitation, and an
+  `UPSERT` on a `syncId` from their old membership returns 403 for the whole batch, even after that
+  row was removed. The owner ends the stale membership with `sharedRows=REMOVE`, then the person
+  shares again under new `syncId`s. A second linked phone prevents this: link the new phone from it.
+- A household whose owner lost every phone and has no other `MEMBER` with an approved phone cannot
+  be recovered. Viewers can still read and leave.
 - Dissolving sets `dissolvesAt` 24 hours ahead. Until then members can read and remove rows, nobody
   can join or share, and the owner can cancel. After that every household route answers 404. The
   data is deleted on the next household request or server start.
