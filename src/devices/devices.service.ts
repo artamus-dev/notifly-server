@@ -15,15 +15,26 @@ import {
   type Device,
   type DeviceAccess,
 } from '../database/schema.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 
 /** `last_seen_at` is informational; writing it at most once a minute keeps reads cheap. */
 const LAST_SEEN_RESOLUTION_MS = 60_000;
+
+export enum SyncMode {
+  /** No administrator credential: this device's rows go up and nothing comes down. */
+  UPLOAD_ONLY = 'UPLOAD_ONLY',
+  WAITING = 'WAITING',
+  TWO_WAY = 'TWO_WAY',
+}
 
 @Injectable()
 export class DevicesService {
   private readonly logger = new Logger(DevicesService.name);
 
-  constructor(@InjectDatabase() private readonly db: Database) {}
+  constructor(
+    @InjectDatabase() private readonly db: Database,
+    private readonly ledger: LedgerService,
+  ) {}
 
   /** Resolves an active (not revoked) device from its bearer token. */
   authenticate(token: string, now = new Date()): Device | undefined {
@@ -99,6 +110,27 @@ export class DevicesService {
     this.requireApproved(id);
     if (this.managed() && this.primaryId() !== id)
       throw new ForbiddenException('Only the primary device may upload sync batches.');
+    if (this.db.select().from(devices).where(eq(devices.id, id)).get()?.twoWaySince)
+      throw new ConflictException('This device syncs both ways. Update Notifly to continue.');
+  }
+
+  /** What the calling device can do, so the app can tell "no administrator" from "not approved". */
+  syncMode(id: string): SyncMode {
+    if (!this.managed()) return SyncMode.UPLOAD_ONLY;
+    // A phone approved for households only still needs approval for this ledger.
+    return this.approved(id) && this.access(id) === 'LEDGER' ? SyncMode.TWO_WAY : SyncMode.WAITING;
+  }
+
+  /** Two-way sync hands out the whole ledger, so it needs per-device approval to exist. */
+  requireTwoWay(id: string): void {
+    this.requireApproved(id);
+    if (!this.managed())
+      throw new ForbiddenException('Two-way sync needs an administrator credential on the server.');
+    this.db
+      .update(devices)
+      .set({ twoWaySince: new Date() })
+      .where(and(eq(devices.id, id), isNull(devices.twoWaySince)))
+      .run();
   }
 
   /** The first device approved for the ledger becomes the primary; household approval never does. */
@@ -121,6 +153,7 @@ export class DevicesService {
         .values({ key: 'primary_device_id', value: id })
         .onConflictDoNothing()
         .run();
+      this.ledger.importPrimary(tx);
     });
   }
 

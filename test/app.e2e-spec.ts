@@ -73,7 +73,7 @@ describe('notifly server (e2e)', () => {
       serverId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       name: 'Notifly',
       version: expect.any(String),
-      apiVersions: ['1', '2'],
+      apiVersions: ['1', '2', '3'],
     });
   });
 
@@ -101,7 +101,13 @@ describe('notifly server (e2e)', () => {
     const auth = { Authorization: `Bearer ${token}` };
 
     const me = await request(http).get('/api/v1/devices/me').set(auth).expect(200);
-    expect(me.body).toMatchObject({ name: '[TEST] Pixel', appVersion: '0.12.0' });
+    expect(me.body).toMatchObject({
+      name: '[TEST] Pixel',
+      appVersion: '0.12.0',
+      syncMode: 'UPLOAD_ONLY',
+    });
+    // Without an administrator there is no approval step, so the ledger is not handed out.
+    await request(http).get('/api/v3/sync/changes').set(auth).expect(403);
 
     const sync = await request(http)
       .post('/api/v1/sync/changes')

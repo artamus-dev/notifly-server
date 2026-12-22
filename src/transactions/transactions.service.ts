@@ -4,6 +4,7 @@ import { InjectDatabase, type Database } from '../database/database.js';
 import { transactions, type TransactionRow } from '../database/schema.js';
 import { ChangeOperation, type TransactionChangeDto } from './dto/sync-changes.dto.js';
 import { ChangeOutcome, type ChangeResultDto } from './dto/sync-changes-response.dto.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import type { SyncTransactionDto } from './dto/sync-transaction.dto.js';
 import type { TransactionPageDto } from './dto/transaction-page.dto.js';
 import type { TransactionType } from './transaction-type.js';
@@ -22,7 +23,10 @@ const TOMBSTONE = {
 export class TransactionsService {
   private readonly logger = new Logger(TransactionsService.name);
 
-  constructor(@InjectDatabase() private readonly db: Database) {}
+  constructor(
+    @InjectDatabase() private readonly db: Database,
+    private readonly ledger: LedgerService,
+  ) {}
 
   /**
    * Applies a batch from the app's pending-change queue atomically.
@@ -79,6 +83,7 @@ export class TransactionsService {
             set: { lastChangeId: changeId, ...values, updatedAt: now },
           })
           .run();
+        this.ledger.mirrorV1(tx, deviceId, transactionId, changeId, transaction ?? null, now);
         return { changeId, transactionId, outcome: ChangeOutcome.APPLIED };
       }),
     );

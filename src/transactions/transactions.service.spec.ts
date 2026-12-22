@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../database/database.js';
 import { devices, transactions } from '../database/schema.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import { createTestDatabase } from '../database/testing.js';
 import { ChangeOperation, type TransactionChangeDto } from './dto/sync-changes.dto.js';
 import { ChangeOutcome } from './dto/sync-changes-response.dto.js';
@@ -54,7 +55,7 @@ describe('TransactionsService', () => {
 
   beforeEach(() => {
     db = createTestDatabase();
-    service = new TransactionsService(db);
+    service = new TransactionsService(db, new LedgerService(db));
     device = addDevice(db);
   });
 

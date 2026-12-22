@@ -31,6 +31,8 @@ export const devices = sqliteTable('devices', {
   createdAt: timestamp('created_at').notNull(),
   lastSeenAt: timestamp('last_seen_at'),
   revokedAt: timestamp('revoked_at'),
+  /** First v3 sync. From then on v1 uploads, which carry no base revision, are refused. */
+  twoWaySince: timestamp('two_way_since'),
 });
 
 /** Single-use pairing codes, stored hashed and expired by time. */
@@ -128,6 +130,8 @@ export const ledgerEntries = sqliteTable(
     occurredAtMillis: integer('occurred_at_millis').notNull(),
     feeMinor: integer('fee_minor').notNull(),
     createdAt: timestamp('created_at').notNull(),
+    /** Set when the ledger row was deleted; the financial fields above are then placeholders. */
+    deletedAt: timestamp('deleted_at'),
   },
   (table) => [
     unique('entries_source_event').on(table.sourceId, table.eventId),
@@ -302,3 +306,73 @@ export type Household = typeof households.$inferSelect;
 export type HouseholdMember = typeof householdMembers.$inferSelect;
 export type HouseholdInvitation = typeof householdInvitations.$inferSelect;
 export type HouseholdTransactionRow = typeof householdTransactions.$inferSelect;
+
+/**
+ * The shared ledger every approved device syncs with (v3), one row per transaction keyed by a
+ * permanent random sync id. `revision` is ledger-wide and strictly increasing, so it is both the
+ * row version an upload must name and the download cursor. Tombstones are never purged: the
+ * highest revision must not go down, and a returning device must still learn of the deletion.
+ */
+export const syncRows = sqliteTable(
+  'sync_rows',
+  {
+    syncId: text('sync_id').primaryKey(),
+    revision: integer('revision').notNull().unique(),
+    /** `device:<id>`, `webhook:<id>` or `admin`. */
+    sourceId: text('source_id').notNull(),
+    /** The v1 identity of a row first uploaded over v1; only that device is told about it. */
+    originDeviceId: text('origin_device_id').references(() => devices.id),
+    originLocalId: integer('origin_local_id'),
+    /** Who made the current revision, so a device recognizes its own change after a lost reply. */
+    lastDeviceId: text('last_device_id').references(() => devices.id),
+    lastChangeId: integer('last_change_id'),
+    title: text('title'),
+    amountMinor: integer('amount_minor'),
+    currency: text('currency'),
+    type: text('type', { enum: Object.values(TransactionType) as [string, ...string[]] }),
+    category: text('category'),
+    occurredAtMillis: integer('occurred_at_millis'),
+    feeMinor: integer('fee_minor'),
+    deletedAt: timestamp('deleted_at'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (table) => [
+    unique('sync_rows_origin').on(table.originDeviceId, table.originLocalId),
+    check(
+      'sync_rows_live_or_tombstone',
+      sql`(${table.deletedAt} IS NULL AND ${table.title} IS NOT NULL AND ${table.amountMinor} IS NOT NULL
+        AND ${table.currency} IS NOT NULL AND ${table.type} IS NOT NULL AND ${table.category} IS NOT NULL
+        AND ${table.occurredAtMillis} IS NOT NULL AND ${table.feeMinor} IS NOT NULL)
+      OR (${table.deletedAt} IS NOT NULL AND ${table.title} IS NULL AND ${table.amountMinor} IS NULL
+        AND ${table.currency} IS NULL AND ${table.type} IS NULL AND ${table.category} IS NULL
+        AND ${table.occurredAtMillis} IS NULL AND ${table.feeMinor} IS NULL)`,
+    ),
+    check(
+      'sync_rows_money_valid',
+      sql`${table.amountMinor} >= 1 AND ${table.feeMinor} >= 0 AND ${table.feeMinor} <= 9007199254740991 - ${table.amountMinor}`,
+    ),
+    check(
+      'sync_rows_type_valid',
+      sql`${table.type} IN ('INCOME', 'EXPENSE', 'TRANSFER') AND (${table.type} = 'TRANSFER' OR ${table.feeMinor} = 0)`,
+    ),
+  ],
+);
+
+/** Applied v3 changes, so a retried change id returns its first outcome and changes nothing. */
+export const syncChanges = sqliteTable(
+  'sync_changes',
+  {
+    deviceId: text('device_id')
+      .notNull()
+      .references(() => devices.id),
+    changeId: integer('change_id').notNull(),
+    syncId: text('sync_id')
+      .notNull()
+      .references(() => syncRows.syncId),
+    revision: integer('revision').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.deviceId, table.changeId] })],
+);
+
+export type SyncRow = typeof syncRows.$inferSelect;
