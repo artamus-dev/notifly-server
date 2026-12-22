@@ -6,6 +6,7 @@ import { CliModule } from './cli.module.js';
 import { appConfig, type AppConfigType } from './config/app.config.js';
 import { SQLITE } from './database/database.js';
 import type { Device } from './database/schema.js';
+import { HouseholdsService } from './households/households.service.js';
 import { DevicesService } from './devices/devices.service.js';
 import { formatPairingCode } from './devices/pairing-code.js';
 import { PairingService } from './devices/pairing.service.js';
@@ -20,6 +21,9 @@ Commands:
   pair                   Create a one-time code to pair the notifly app
   devices                List paired devices
   devices revoke <id>    Stop a device from syncing (its synced data is kept)
+  households             List household ledgers and their members (no transactions)
+  households transfer <household id> <member id>
+                         Make a full member the owner when the owner lost every phone
   backup [file]          Make an encrypted copy of the database while the server runs
                          (default: <data dir>/backups/notifly-<timestamp>.db)
   help                   Show this help
@@ -28,6 +32,18 @@ In Docker: docker compose exec notifly-server notifly <command>`;
 
 function formatDate(date: Date | null): string {
   return date ? date.toISOString().replace('T', ' ').slice(0, 16) + 'Z' : '-';
+}
+
+function printTable(header: string[], rows: string[][]): void {
+  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
+  for (const row of [header, ...rows]) {
+    console.log(
+      row
+        .map((cell, i) => cell.padEnd(widths[i]!))
+        .join('  ')
+        .trimEnd(),
+    );
+  }
 }
 
 function printDevices(devices: Device[]): void {
@@ -43,20 +59,11 @@ function printDevices(devices: Device[]): void {
     formatDate(d.lastSeenAt),
     d.revokedAt ? `revoked ${formatDate(d.revokedAt)}` : 'active',
   ]);
-  const header = ['ID', 'NAME', 'APP', 'PAIRED', 'LAST SEEN', 'STATUS'];
-  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
-  for (const row of [header, ...rows]) {
-    console.log(
-      row
-        .map((cell, i) => cell.padEnd(widths[i]!))
-        .join('  ')
-        .trimEnd(),
-    );
-  }
+  printTable(['ID', 'NAME', 'APP', 'PAIRED', 'LAST SEEN', 'STATUS'], rows);
 }
 
 async function run(args: string[]): Promise<number> {
-  const [command, subcommand, argument] = args;
+  const [command, subcommand, argument, secondArgument] = args;
   if (!command || ['help', '--help', '-h'].includes(command)) {
     console.log(USAGE);
     return command ? 0 : 1;
@@ -94,6 +101,21 @@ async function run(args: string[]): Promise<number> {
       }
       console.error(`No active device with id ${argument}. Run \`notifly devices\` to list them.`);
       return 1;
+    }
+    if (command === 'households' && (!subcommand || subcommand === 'list')) {
+      const rows = app.get(HouseholdsService).listForAdministrator();
+      if (rows.length === 0) console.log('There are no household ledgers.');
+      else
+        printTable(
+          ['HOUSEHOLD ID', 'HOUSEHOLD', 'MEMBER ID', 'MEMBER', 'ROLE'],
+          rows.map((r) => [r.householdId, r.householdName, r.memberId, r.memberName, r.role]),
+        );
+      return 0;
+    }
+    if (command === 'households' && subcommand === 'transfer' && argument && secondArgument) {
+      app.get(HouseholdsService).transferAsAdministrator(argument, secondArgument);
+      console.log(`${secondArgument} now owns household ${argument}. Members can see this change.`);
+      return 0;
     }
     if (command === 'backup' && !argument) {
       const { dataDir } = app.get<AppConfigType>(appConfig.KEY);

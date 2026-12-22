@@ -13,6 +13,8 @@ review has been done yet.
 | Device tokens                                                            | Phone only; server keeps SHA-256 hashes                         | Write and read access as that device |
 | Pairing codes                                                            | Printed by the CLI; server keeps SHA-256 hash, 10-minute expiry | Lets a new phone pair                |
 | Server id and device list                                                | `server_meta`, `devices`                                        | Identifies the server to phones      |
+| Household ledgers (shared rows, member names, roles)                     | `household_*` tables, SQLite encrypted at rest                  | Several people's financial history   |
+| Invitation tokens                                                        | Inviter's and invitee's phones; server keeps SHA-256 hashes     | First of two steps to join           |
 | Backups                                                                  | `/data/backups` and wherever the owner copies them              | Full copy of the database            |
 | Database key and TLS private key                                         | Env or secret file; `<data dir>/tls/key.pem`                    | Decrypt data; impersonate the server |
 
@@ -22,6 +24,8 @@ API rejects requests that contain them.
 ## Actors
 
 - **Paired phone**: holds a token; trusted for its own data only.
+- **Household member**: another person whose phone is approved for household routes only. Trusted
+  with the rows of households they are in, and nothing else.
 - **Other device on the LAN**: a guest phone, smart TV or compromised IoT device. Can reach the
   port and observe mDNS; on shared Wi-Fi may try to impersonate the server or intercept traffic.
 - **Internet attacker**: reaches the server only if the owner forwards the port.
@@ -113,6 +117,33 @@ Residual risks: an administrator or compromised host can read the ledger; a stol
 credential remains valid until rotation; external models can make unsupported claims or retain
 submitted data according to their own policies. A primary-device recovery/transfer workflow is
 not implemented; do not directly modify production database state to bypass the invariant.
+
+### Household ledgers
+
+Several people share one server here, so a paired phone is no longer always the server owner's.
+
+- **Approval scope.** Before this feature every approved device could read the server owner's
+  ledger. Approval now records `LEDGER` or `HOUSEHOLD`. The authentication guard refuses
+  `HOUSEHOLD` devices on every device route not marked for them, so a new route is closed to them by
+  default. A test derives the route list from the OpenAPI document. Existing approvals stay
+  `LEDGER`. Residual: the administrator must choose the right button.
+- **Role checks** run on the server for each request, inside the transaction that reads or writes.
+  Household routes fail closed when device approvals are off.
+- **Probing.** Unknown, foreign, former, expired, used and revoked all return one 404 body. Ids are
+  random UUIDs.
+- **Joining.** Tokens carry 256 random bits, are stored hashed, expire after 24 hours, work once and
+  travel only in bodies because request paths are logged. A copied token lets a thief accept first,
+  but the owner sees the thief's name and a code that differs from the invitee's phone. Residual:
+  an owner who confirms without comparing admits the wrong person.
+- **Verification codes** are stored readable, an exception to hashing codes. Two people compare
+  them; the code alone grants nothing, and only the inviter can use it.
+- **Removal.** Tombstones and replay receipts hold no financial fields. Removing a member stops
+  future access only; their phone, server backups and other members' phones keep earlier copies.
+- **Administrator recovery** can change a household's owner from the server's shell, which already
+  controls the database. It is logged by id and shown to members.
+- **Accepted:** the server owner and all members can read every shared row and member name. A
+  dissolved household's data stays in the encrypted file until the next household request or restart
+  after its 24-hour notice.
 
 ### Docker Desktop deployment
 

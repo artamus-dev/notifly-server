@@ -172,14 +172,19 @@ function transactionsTable(items) {
     ),
   );
 }
-async function approve(device) {
+async function approve(device, access = 'LEDGER') {
   if (
+    access === 'LEDGER' &&
     !state.overview.devices.some((d) => d.primary) &&
     !confirm(`Make ${device.name} the primary device? The primary device cannot be revoked.`)
   )
     return;
-  await api(`devices/${device.id}/approve`, { method: 'POST' });
-  notice(`${device.name} approved.`);
+  await api(`devices/${device.id}/approve`, { method: 'POST', body: { access } });
+  notice(
+    access === 'HOUSEHOLD'
+      ? `${device.name} approved for household ledgers only.`
+      : `${device.name} approved.`,
+  );
   await render();
 }
 function revokeControl(device) {
@@ -200,11 +205,20 @@ function revokeControl(device) {
     'danger',
   );
 }
+function permissionLabel(device) {
+  return (
+    { sync: 'Sync enabled', household: 'Household only' }[device.permission] ??
+    'Manual entries only'
+  );
+}
 function deviceActions(device) {
   return el(
     'div',
     { class: 'actions' },
     device.status === 'pending' ? action('Approve', () => approve(device)) : null,
+    device.status === 'pending'
+      ? action('Approve for household only', () => approve(device, 'HOUSEHOLD'), 'secondary')
+      : null,
     revokeControl(device),
   );
 }
@@ -225,8 +239,8 @@ async function overview() {
             'p',
             {},
             pending.length > 1
-              ? `${pending.length} devices are waiting. Review each before granting access.`
-              : 'Review the device before granting ledger access.',
+              ? `${pending.length} devices are waiting. Approve lets one read your ledger. Household only does not.`
+              : 'Approve lets it read your ledger. Household only keeps your ledger private.',
           ),
         ),
         el(
@@ -259,7 +273,7 @@ async function overview() {
                 device.name,
                 el('small', {}, device.primary ? 'Primary' : 'Approved device'),
               ),
-              el('td', {}, device.primary ? 'Sync enabled' : 'Manual entries only'),
+              el('td', {}, permissionLabel(device)),
               el('td', {}, seen(device)),
             ),
           ),
@@ -279,7 +293,7 @@ async function devicesPage() {
   page.append(
     heading(
       'Device access',
-      'The first device you approve becomes your protected primary device.',
+      'The first device you approve for your ledger becomes your protected primary device.',
       action('Create pairing code', async () => {
         const issued = await api('pairing-code', { method: 'POST' });
         const box = el(
@@ -353,7 +367,13 @@ async function devicesPage() {
             device.status === 'pending' ? 'Needs approval' : device.status,
           ),
         ),
-        el('p', {}, device.primary ? 'Primary / sync enabled' : 'Manual entries only'),
+        el(
+          'p',
+          {},
+          device.status === 'pending'
+            ? 'No access yet'
+            : `${device.primary ? 'Primary / ' : ''}${permissionLabel(device)}`,
+        ),
         el('p', {}, seen(device)),
       ),
     );
@@ -384,7 +404,11 @@ async function devicesPage() {
       {},
       selected.primary
         ? 'Sync transactions and create manual entries in the shared ledger.'
-        : 'Create manual transactions after approval. Automatic sync is unavailable.',
+        : selected.status === 'pending'
+          ? 'Approve lets this device read your ledger and add entries. Approve for household only limits it to household ledgers its user joins, which suits another person’s phone.'
+          : selected.permission === 'household'
+            ? 'Use household ledgers it joins. It cannot read or add to your ledger.'
+            : 'Read your ledger and create manual entries. Automatic sync is unavailable.',
     ),
     selected.primary
       ? el(

@@ -67,7 +67,11 @@ export class ManagementService {
         lastSeenAt: device.lastSeenAt,
         status: device.revokedAt ? 'revoked' : approved ? 'linked' : 'pending',
         primary,
-        permission: primary ? 'sync' : 'manual',
+        permission: primary
+          ? 'sync'
+          : approved && this.devicesService.access(device.id) === 'HOUSEHOLD'
+            ? 'household'
+            : 'manual',
         recentlySeen:
           !device.revokedAt &&
           Boolean(device.lastSeenAt && Date.now() - device.lastSeenAt.getTime() < 120_000),

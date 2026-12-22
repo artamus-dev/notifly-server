@@ -24,7 +24,13 @@ import { displayFingerprint, readFingerprint } from '../server/tls.js';
 import { AdminGuard } from './admin.guard.js';
 import { AiService } from './ai.service.js';
 import { calculateInsights } from './insights.js';
-import { ChatDto, InsightsQueryDto, ManualEntryDto, NameDto } from './management.dto.js';
+import {
+  ApproveDeviceDto,
+  ChatDto,
+  InsightsQueryDto,
+  ManualEntryDto,
+  NameDto,
+} from './management.dto.js';
 import { ManagementService } from './management.service.js';
 
 @ApiTags('administration')
@@ -60,8 +66,8 @@ export class ManagementController {
   }
 
   @Post('devices/:id/approve')
-  approve(@Param('id') id: string) {
-    this.devices.approve(id);
+  approve(@Param('id') id: string, @Body() body: ApproveDeviceDto) {
+    this.devices.approve(id, body?.access);
     return { approved: true };
   }
 

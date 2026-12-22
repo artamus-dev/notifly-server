@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentDevice } from '../auth/current-device.decorator.js';
+import { AllowHouseholdDevices } from '../auth/device-scope.decorator.js';
 import { Public } from '../auth/public.decorator.js';
 import { ApiDeviceErrors, ErrorResponseDto } from '../common/api-docs.js';
 import type { Device } from '../database/schema.js';
@@ -55,6 +56,7 @@ export class DevicesController {
   @ApiOperation({ summary: 'Get the calling device' })
   @ApiBearerAuth('device')
   @ApiDeviceErrors()
+  @AllowHouseholdDevices('ANY')
   @Get('me')
   me(@CurrentDevice() device: Device): DeviceDto {
     return DeviceDto.from(device);
@@ -66,6 +68,7 @@ export class DevicesController {
   })
   @ApiBearerAuth('device')
   @ApiDeviceErrors()
+  @AllowHouseholdDevices('ANY')
   @Delete('me')
   @HttpCode(HttpStatus.NO_CONTENT)
   unpair(@CurrentDevice() device: Device): void {

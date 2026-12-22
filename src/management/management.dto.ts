@@ -25,6 +25,13 @@ export class NameDto {
   name: string;
 }
 
+export class ApproveDeviceDto {
+  /** Omitted means `LEDGER`. `HOUSEHOLD` limits the device to household routes. */
+  @IsOptional()
+  @IsIn(['LEDGER', 'HOUSEHOLD'])
+  access?: 'LEDGER' | 'HOUSEHOLD';
+}
+
 export class ManualEntryDto extends OmitType(SyncTransactionDto, ['id'] as const) {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{1,128}$/)
