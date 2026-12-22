@@ -103,8 +103,13 @@ lines (6 of the 21 BPI bank rows), because these runs came before TRANSFER was c
 | MariBank (screenshot)       | 108       | 99.1%   | 91.7%     |
 | UnionBank card (screenshot) | 99        | 100%    | 100%      |
 
-The real files were read only by the local `qwen3-vl:8b`, which stays below 95%: it misspells names
-and mixes up neighbouring rows on dense pages.
+With the owner's approval, the four real files were also read once with the same model: 103 of 104
+rows were right (BPI bank 21 of 21, BPI card 59 of 60, MariBank 12 of 12, UnionBank 11 of 11). The one
+mistake was a misspelled booking code. Here only TRANSFER counted as right for `ELINK PAYMENT`. This is
+a single run, so the look-alike runs above say more about the worst case.
+
+The local `qwen3-vl:8b` stays below 95% on the real files: it misspells names and mixes up neighbouring
+rows on dense pages.
 
 ## Trust
 
