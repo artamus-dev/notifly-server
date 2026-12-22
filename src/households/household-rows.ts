@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, isNull, or, sql } from 'drizzle-orm';
 import {
   householdMembers,
   households,
@@ -44,17 +44,25 @@ export function toRowDto(row: HouseholdTransactionRow): HouseholdRowDto {
 
 /** Active members, plus former ones that rows still refer to. */
 export function membersOf(tx: Tx, householdId: string): HouseholdMemberDto[] {
+  const rowsReferring = (
+    column:
+      typeof householdTransactions.authorMemberId | typeof householdTransactions.removedByMemberId,
+  ) =>
+    tx
+      .select({ syncId: householdTransactions.syncId })
+      .from(householdTransactions)
+      .where(eq(column, householdMembers.id));
   return tx
     .select()
     .from(householdMembers)
     .where(
       and(
         eq(householdMembers.householdId, householdId),
-        sql`(${householdMembers.endedAt} IS NULL OR EXISTS (
-          SELECT 1 FROM ${householdTransactions}
-          WHERE ${householdTransactions.householdId} = ${householdId}
-            AND ${householdMembers.id} IN (${householdTransactions.authorMemberId}, ${householdTransactions.removedByMemberId})
-        ))`,
+        or(
+          isNull(householdMembers.endedAt),
+          exists(rowsReferring(householdTransactions.authorMemberId)),
+          exists(rowsReferring(householdTransactions.removedByMemberId)),
+        ),
       ),
     )
     .orderBy(asc(householdMembers.joinedAt), asc(householdMembers.id))

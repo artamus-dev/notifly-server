@@ -187,7 +187,8 @@ is enabled, existing v1 pairing and sync behavior remains unchanged.
 **Approve another person's phone with "Approve for household only".** Plain approval lets a device
 read your whole ledger. Household-only approval limits it to the
 [household ledgers](docs/PROTOCOL.md#7-household-ledgers-v2) its user joins. You can read every
-household ledger on your server, even ones you are not in. The Android app does not have household
+household ledger on your server, even ones you are not in. To restrict a phone you approved before,
+select it on the Devices page and choose "Limit to household only". The Android app does not have household
 screens yet.
 
 If a household owner loses every phone, make another full member the owner:

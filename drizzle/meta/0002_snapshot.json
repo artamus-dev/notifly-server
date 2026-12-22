@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e056416b-3ad0-4634-a72d-e33c6ba704b4",
+  "id": "5436b0fd-7c17-4ab4-98a5-0457ee2b47e8",
   "prevId": "d201b451-762f-48c1-9430-0fe4886613f5",
   "tables": {
     "device_approvals": {
@@ -636,6 +636,20 @@
         }
       },
       "indexes": {
+        "household_transactions_author": {
+          "name": "household_transactions_author",
+          "columns": [
+            "author_member_id"
+          ],
+          "isUnique": false
+        },
+        "household_transactions_remover": {
+          "name": "household_transactions_remover",
+          "columns": [
+            "removed_by_member_id"
+          ],
+          "isUnique": false
+        },
         "household_transactions_revision": {
           "name": "household_transactions_revision",
           "columns": [

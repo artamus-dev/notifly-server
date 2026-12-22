@@ -265,6 +265,17 @@ describe('household ledgers (e2e)', () => {
     expect((await call(owner, 'get', `households/${id}`)).body.revision).toBe(1);
   });
 
+  it('rejects names that could disguise themselves on another screen', async () => {
+    const { owner } = await household();
+    for (const name of ['[TEST]\u001b[2J', '[TEST]\nOwner', '[TEST]\u202erenwO'])
+      for (const body of [
+        { name, memberName: '[TEST]' },
+        { name: '[TEST]', memberName: name },
+      ])
+        await call(owner, 'post', 'households', body).expect(400);
+    await call(owner, 'post', 'households', { name: 'Niña 👨‍👩‍👧', memberName: 'José' }).expect(201);
+  });
+
   it('cuts off a revoked phone immediately', async () => {
     const { owner, id } = await household();
     const { token } = await join(owner, id);

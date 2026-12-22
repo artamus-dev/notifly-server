@@ -219,6 +219,16 @@ function deviceActions(device) {
     device.status === 'pending'
       ? action('Approve for household only', () => approve(device, 'HOUSEHOLD'), 'secondary')
       : null,
+    device.status === 'linked' && device.permission === 'manual'
+      ? action(
+          'Limit to household only',
+          async () => {
+            if (confirm(`Stop ${device.name} reading and adding to your ledger?`))
+              await approve(device, 'HOUSEHOLD');
+          },
+          'secondary',
+        )
+      : null,
     revokeControl(device),
   );
 }

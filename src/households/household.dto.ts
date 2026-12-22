@@ -30,6 +30,10 @@ import { SyncTransactionDto } from '../transactions/dto/sync-transaction.dto.js'
 /** Lowercase only: SQLite compares text exactly, so two spellings would be two ids. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** Others see these names in lists, beside codes and in the administrator's terminal. */
+const PRINTABLE = /^[^\p{Cc}\u202A-\u202E\u2066-\u2069]*$/u;
+const PRINTABLE_ERROR = { message: '$property must not contain control characters' };
+
 export enum HouseholdRole {
   OWNER = 'OWNER',
   MEMBER = 'MEMBER',
@@ -47,6 +51,7 @@ export class CreateHouseholdDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
+  @Matches(PRINTABLE, PRINTABLE_ERROR)
   name: string;
 
   /** The creator's name as other members see it. */
@@ -54,6 +59,7 @@ export class CreateHouseholdDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
+  @Matches(PRINTABLE, PRINTABLE_ERROR)
   memberName: string;
 }
 
@@ -75,6 +81,7 @@ export class AcceptInvitationDto extends InvitationTokenDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
+  @Matches(PRINTABLE, PRINTABLE_ERROR)
   memberName?: string;
 }
 

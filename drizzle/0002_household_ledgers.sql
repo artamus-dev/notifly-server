@@ -86,6 +86,8 @@ CREATE TABLE `household_transactions` (
 	CONSTRAINT "household_transactions_currency_valid" CHECK("household_transactions"."currency" = 'PHP')
 );
 --> statement-breakpoint
+CREATE INDEX `household_transactions_author` ON `household_transactions` (`author_member_id`);--> statement-breakpoint
+CREATE INDEX `household_transactions_remover` ON `household_transactions` (`removed_by_member_id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `household_transactions_revision` ON `household_transactions` (`household_id`,`revision`);--> statement-breakpoint
 CREATE TABLE `households` (
 	`id` text PRIMARY KEY NOT NULL,

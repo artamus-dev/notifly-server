@@ -260,6 +260,8 @@ export const householdTransactions = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.householdId, table.syncId] }),
     unique('household_transactions_revision').on(table.householdId, table.revision),
+    index('household_transactions_author').on(table.authorMemberId),
+    index('household_transactions_remover').on(table.removedByMemberId),
     check(
       'household_transactions_live_or_tombstone',
       sql`(${table.removedAt} IS NULL AND ${table.removedByMemberId} IS NULL AND ${table.title} IS NOT NULL
