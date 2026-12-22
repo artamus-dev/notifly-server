@@ -6,6 +6,7 @@ import {
   IsArray,
   IsEnum,
   IsInt,
+  IsObject,
   IsOptional,
   IsUUID,
   Max,
@@ -67,6 +68,7 @@ export class TwoWayChangeDto {
   operation: ChangeOperation;
 
   @IsOptional()
+  @IsObject() // ValidateNested alone accepts an array
   @ValidateNested()
   @Type(() => LedgerTransactionDto)
   transaction?: LedgerTransactionDto;
@@ -76,6 +78,7 @@ export class TwoWayChangesDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(MAX_TWO_WAY_ROWS)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => TwoWayChangeDto)
   changes: TwoWayChangeDto[];

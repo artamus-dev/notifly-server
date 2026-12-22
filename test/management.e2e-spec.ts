@@ -165,6 +165,13 @@ describe('dashboard and managed ledger (e2e)', () => {
         .post(url)
         .set(as(device))
         .send({ changes: [body] });
+    for (const body of [
+      [],
+      [change],
+      { ...change, transaction: [] },
+      { ...change, transaction: [transaction] },
+    ])
+      await push(main, body).expect(400);
     expect((await push(main, change).expect(200)).body.results[0]).toEqual({
       changeId: 1,
       syncId: change.syncId,
