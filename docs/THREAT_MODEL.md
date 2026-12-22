@@ -110,12 +110,18 @@ LAN-only; internet service callbacks require a different explicitly designed dep
 Optional AI integration is an explicit outbound data boundary. Only the configured provider
 receives the selected period's aggregates, counts of entries per non-PHP currency, category names,
 question and recent chat; merchant
-titles and individual transactions are not automatically attached. UI consent is required before
+titles and individual transactions are not automatically attached. Aggregates include monthly
+spending by category and computed MoM changes; calendar coverage and partial-month flags prevent
+presenting incomplete months as full-month comparisons. A recorded zero is not evidence of sync
+completeness. UI consent is required before
 each send. User-written questions/chat may themselves contain sensitive data. Provider API keys
 stay in the server environment and are never returned to the browser or logged. Remote endpoints
 require HTTPS. A model on the server's own computer (loopback or `host.docker.internal`) may use HTTP
-without a key. Redirects are rejected, calls time out and rate-limit separately. Provider failures do not echo diagnostic bodies. AI output is untrusted
-plain text and has no tools, write authority, or permission-management access. No chat is stored
+without a key. Redirects are rejected, calls time out and rate-limit separately. Provider failures do
+not echo diagnostic bodies. Chat messages are untrusted Markdown rendered locally with a pinned
+markdown-it parser. Raw HTML and images are disabled, and the parser's unsafe-link validation remains
+enabled. No third-party scripts or images are loaded to render chat. AI has no tools, write
+authority, or permission-management access. No chat is stored
 in SQLite. Downloaded reports may contain personal information and need private storage.
 
 File imports send whole page images to the configured model. A statement shows names, account

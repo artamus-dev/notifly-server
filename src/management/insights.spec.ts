@@ -145,4 +145,127 @@ describe('app Insights port', () => {
     expect(result.largestExpenses[0]?.amountMinor).toBe(20000);
     expect(result.frequentExpense?.count).toBe(2);
   });
+
+  it('reports actual category totals and changes for complete months', () => {
+    const entry = (month: number, category: string, amountMinor: number) =>
+      row({
+        category: `[TEST] ${category}`,
+        amountMinor,
+        occurredAtMillis: Date.UTC(2026, month - 1, 5),
+      });
+    const result = calculateInsights(
+      [
+        entry(1, 'Subscriptions', 10000),
+        entry(1, 'Travel', 5000),
+        entry(2, 'Subscriptions', 12000),
+        entry(2, 'Dining', 3000),
+        entry(3, 'Subscriptions', 2000),
+        row({
+          type: 'TRANSFER',
+          amountMinor: 999999,
+          feeMinor: 100,
+          occurredAtMillis: Date.UTC(2026, 1, 5),
+        }),
+        { ...entry(2, 'Subscriptions', 999999), type: 'INCOME' },
+      ],
+      'year',
+      'UTC',
+      now,
+    );
+    const [january, february, march] = result.monthly;
+    expect(january).toMatchObject({ from: '2026-01-01', to: '2026-01-31', complete: true });
+    expect(february).toMatchObject({ from: '2026-02-01', to: '2026-02-28', complete: true });
+    expect(march).toMatchObject({ from: '2026-03-01', to: '2026-03-15', complete: false });
+    expect(january!.categories.find((c) => c.category === '[TEST] Subscriptions')).toMatchObject({
+      previousAmountMinor: null,
+      changeMinor: null,
+      changePercent: null,
+    });
+    expect(february!.categories.find((c) => c.category === '[TEST] Subscriptions')).toEqual({
+      category: '[TEST] Subscriptions',
+      amountMinor: 12000,
+      previousAmountMinor: 10000,
+      changeMinor: 2000,
+      changePercent: 20,
+    });
+    expect(february!.categories.find((c) => c.category === '[TEST] Travel')).toMatchObject({
+      amountMinor: 0,
+      previousAmountMinor: 5000,
+      changeMinor: -5000,
+      changePercent: -100,
+    });
+    expect(february!.categories.find((c) => c.category === '[TEST] Dining')).toMatchObject({
+      amountMinor: 3000,
+      previousAmountMinor: 0,
+      changeMinor: 3000,
+      changePercent: null,
+    });
+    expect(february!.categories.find((c) => c.category === 'Transfer fees')?.amountMinor).toBe(100);
+    expect(march!.categories.find((c) => c.category === '[TEST] Subscriptions')).toMatchObject({
+      amountMinor: 2000,
+      previousAmountMinor: 12000,
+      changeMinor: null,
+      changePercent: null,
+    });
+    for (const month of result.monthly)
+      expect(month.categories.reduce((sum, c) => sum + c.amountMinor, 0)).toBe(month.spendingMinor);
+    for (const category of result.categories)
+      expect(
+        result.monthly.reduce(
+          (sum, m) => sum + m.categories.find((c) => c.category === category.category)!.amountMinor,
+          0,
+        ),
+      ).toBe(category.amountMinor);
+  });
+
+  it('fills missing months and rounds percentages without inventing a zero-baseline percentage', () => {
+    const result = calculateInsights(
+      [
+        row({ amountMinor: 300, occurredAtMillis: Date.UTC(2026, 0, 2) }),
+        row({ amountMinor: 100, occurredAtMillis: Date.UTC(2026, 1, 2) }),
+        row({ amountMinor: 300, occurredAtMillis: Date.UTC(2026, 3, 2) }),
+      ],
+      'year',
+      'UTC',
+      new Date('2026-05-02T12:00:00Z'),
+    );
+    expect(result.monthly.map((m) => m.categories[0]!.amountMinor)).toEqual([300, 100, 0, 300, 0]);
+    expect(result.monthly[1]!.categories[0]!.changePercent).toBe(-66.67);
+    expect(result.monthly[2]!.categories[0]).toMatchObject({
+      changeMinor: -100,
+      changePercent: -100,
+    });
+    expect(result.monthly[3]!.categories[0]).toMatchObject({
+      changeMinor: 300,
+      changePercent: null,
+    });
+  });
+
+  it('uses local month boundaries and does not compare clipped month slices', () => {
+    const rows = [
+      row({ occurredAtMillis: Date.parse('2026-02-28T15:59:59Z') }),
+      row({ occurredAtMillis: Date.parse('2026-02-28T16:00:00Z'), amountMinor: 20000 }),
+    ];
+    const result = calculateInsights(rows, '30', 'Asia/Manila', now);
+    expect(result.monthly.map((m) => m.spendingMinor)).toEqual([10000, 20000]);
+    expect(result.monthly.every((m) => !m.complete)).toBe(true);
+    expect(result.monthly[1]!.categories[0]!.changeMinor).toBeNull();
+    expect(result.monthly[1]!.categories[0]!.changePercent).toBeNull();
+  });
+
+  it('handles an empty ledger and safe-integer category changes', () => {
+    expect(
+      calculateInsights([], 'year', 'UTC', now).monthly.every((m) => m.categories.length === 0),
+    ).toBe(true);
+    const result = calculateInsights(
+      [row({ amountMinor: Number.MAX_SAFE_INTEGER, occurredAtMillis: Date.UTC(2026, 0, 1) })],
+      'year',
+      'UTC',
+      now,
+    );
+    expect(result.monthly[1]!.categories[0]).toMatchObject({
+      changeMinor: -Number.MAX_SAFE_INTEGER,
+      changePercent: -100,
+    });
+  });
 });

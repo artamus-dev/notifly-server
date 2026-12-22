@@ -321,11 +321,28 @@ Insights and chat accept an optional integer `year` for a full past-year review;
 year is year-to-date and future years are rejected.
 History entries are `{ "role": "user" | "assistant", "content": "…" }`, capped at 6000 chars;
 questions at 4000 chars. Calls are limited to 10 per minute per peer address and time out
-after 45 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
+after 280 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
 Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
 
 Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
 empty when there are none) reports the selected period's rows in other currencies that were left out.
+
+Insights and AI summaries include `monthly[].categories` for category-level month-over-month
+spending reports. Each monthly bucket retains `month`, `spendingMinor` and `incomeMinor`, and
+adds inclusive local-calendar `from`/`to`, `complete`, and category rows with `category`,
+`amountMinor`, `previousAmountMinor`, `changeMinor` and `changePercent`. Transfer principal is
+excluded; transfer fees use the `Transfer fees` category. Category names match the stored labels.
+All money values are safe integer minor units. Percentages are rounded to two decimal places.
+
+Months are chronological and zero-filled within the selected period, including a zero row for
+each spending category present elsewhere in that period. The first bucket has a null previous
+amount and changes: data outside the selected period is not used as a baseline. Changes are
+computed only between adjacent complete calendar months. The current month and clipped months
+have `complete=false`, with null changes; their recorded totals remain available. A zero previous
+amount also yields a null percentage (an absolute change can still be reported for complete
+months). Zero means no recorded spending, not a guarantee of no real spending or complete sync.
+Use `period=year` to obtain multiple calendar months. No individual transaction details are
+added to AI requests, and missing category/month values must not be inferred from period totals.
 
 ## 7. Household ledgers (v2)
 

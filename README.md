@@ -244,6 +244,10 @@ NOTIFLY_AI_API_KEY=<your key>
 NOTIFLY_AI_REASONING_EFFORT=medium
 ```
 
+Requests allow up to 16,384 output tokens, shared between reasoning and the visible answer. Use
+`NOTIFLY_AI_REASONING_EFFORT=none` for Vultr's `qwen3.8-flash-next`. Leave it unset for models
+without reasoning-effort support. Anthropic requests do not use this setting.
+
 Each send requires explicit UI consent and attaches period aggregates, category names,
 the user's question and recent conversation. Individual transactions and merchant titles are
 not automatically attached. Questions and chat may still contain sensitive information you

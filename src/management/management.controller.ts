@@ -11,7 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentDevice } from '../auth/current-device.decorator.js';
 import { Public } from '../auth/public.decorator.js';
@@ -32,6 +32,7 @@ import {
   NameDto,
 } from './management.dto.js';
 import { ManagementService } from './management.service.js';
+import { MonthlyInsightsDto } from './monthly-insights.dto.js';
 
 @ApiTags('administration')
 @ApiBearerAuth('admin')
@@ -104,6 +105,10 @@ export class ManagementController {
   }
 
   @Get('insights')
+  @ApiOkResponse({
+    type: MonthlyInsightsDto,
+    description: 'Period aggregates including monthly category comparisons.',
+  })
   insights(@Query() query: InsightsQueryDto) {
     return calculateInsights(
       this.management.ledger(),

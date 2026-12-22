@@ -634,15 +634,16 @@ details[open] summary {
 }
 .conversation {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   margin-bottom: 28px;
 }
 .message {
+  min-width: 0;
   padding: 22px 24px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-width: 100%;
   line-height: 1.65;
@@ -657,6 +658,73 @@ details[open] summary {
   font-weight: 600;
   color: var(--muted);
   margin-bottom: 12px;
+}
+.markdown {
+  min-width: 0;
+  overflow-x: auto;
+}
+.markdown > * {
+  margin: 0 0 1em;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.markdown :is(h1, h2) {
+  font-size: 1.15rem;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown p {
+  color: inherit;
+}
+.markdown :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+.markdown li + li {
+  margin-top: 0.35em;
+}
+.markdown li > p {
+  margin-block: 0.5em;
+}
+.markdown blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1em;
+  border-inline-start: 1px solid var(--line);
+  color: var(--muted);
+}
+.markdown pre {
+  white-space: pre;
+  word-break: normal;
+}
+.markdown pre code {
+  overflow-wrap: normal;
+}
+.markdown table {
+  white-space: normal;
+}
+.markdown :is(th, td) {
+  padding: 10px 12px;
+  min-width: 0;
+}
+.markdown .align-left {
+  text-align: left;
+}
+.markdown .align-center {
+  text-align: center;
+}
+.markdown .align-right {
+  text-align: right;
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 .chat-disclosure {
   font-size: 0.8rem;

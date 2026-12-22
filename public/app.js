@@ -915,15 +915,18 @@ async function chatPage() {
     return;
   }
   const conversation = el('div', { class: 'conversation' });
-  for (const message of state.messages)
+  for (const message of state.messages) {
+    const content = el('div', { class: 'markdown' });
+    content.innerHTML = globalThis.renderMarkdown(message.content);
     conversation.append(
       el(
         'article',
         { class: `message ${message.role}` },
         el('header', {}, message.role === 'user' ? 'You' : `Notifly / ${config.model}`),
-        el('div', {}, message.content),
+        content,
       ),
     );
+  }
   if (!state.messages.length)
     conversation.append(
       empty(

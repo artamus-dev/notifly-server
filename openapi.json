@@ -1019,7 +1019,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Period aggregates including monthly category comparisons.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyInsightsDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4551,6 +4558,96 @@
       "Object": {
         "type": "object",
         "properties": {}
+      },
+      "MonthlyCategoryDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "previousAmountMinor": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          },
+          "changeMinor": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null unless both adjacent months are complete.",
+            "format": "int64"
+          },
+          "changePercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Percentage rounded to two decimal places; null for partial months or a zero baseline."
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "previousAmountMinor",
+          "changeMinor",
+          "changePercent",
+          "category"
+        ]
+      },
+      "MonthlyInsightDto": {
+        "type": "object",
+        "properties": {
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False for the current month and months clipped by the selected period."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthlyCategoryDto"
+            }
+          }
+        },
+        "required": [
+          "spendingMinor",
+          "incomeMinor",
+          "month",
+          "from",
+          "to",
+          "complete",
+          "categories"
+        ]
+      },
+      "MonthlyInsightsDto": {
+        "type": "object",
+        "properties": {
+          "monthly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthlyInsightDto"
+            }
+          }
+        },
+        "required": [
+          "monthly"
+        ]
       },
       "ChatTurnDto": {
         "type": "object",

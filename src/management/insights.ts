@@ -91,6 +91,7 @@ export function calculateInsights(
   const income = sum(selected, 'income');
   const spending = sum(selected, 'spending');
   const categories = new Map<string, bigint>();
+  const monthlyCategories = new Map<string, Map<string, bigint>>();
   const incomeCategories = new Map<string, bigint>();
   const daily = Array.from({ length: days }, (_, i) => ({
     date: shift(from, i),
@@ -102,6 +103,10 @@ export function calculateInsights(
     if (row.spending > 0n) {
       const category = row.type === 'TRANSFER' ? 'Transfer fees' : row.category;
       categories.set(category, (categories.get(category) ?? 0n) + row.spending);
+      const month = row.date.slice(0, 7);
+      const values = monthlyCategories.get(month) ?? new Map<string, bigint>();
+      values.set(category, (values.get(category) ?? 0n) + row.spending);
+      monthlyCategories.set(month, values);
     }
     if (row.income > 0n)
       incomeCategories.set(row.category, (incomeCategories.get(row.category) ?? 0n) + row.income);
@@ -113,14 +118,30 @@ export function calculateInsights(
     [...values]
       .map(([category, amount]) => ({ category, amountMinor: safe(amount) }))
       .sort((a, b) => b.amountMinor - a.amountMinor || a.category.localeCompare(b.category));
-  const months = new Map<string, { income: bigint; spending: bigint }>();
+  const months = new Map<string, { income: bigint; spending: bigint; from: string; to: string }>();
   for (const day of daily) {
     const month = day.date.slice(0, 7);
-    const totals = months.get(month) ?? { income: 0n, spending: 0n };
+    const totals = months.get(month) ?? { income: 0n, spending: 0n, from: day.date, to: day.date };
     totals.income += day.income;
     totals.spending += day.spending;
+    totals.to = day.date;
     months.set(month, totals);
   }
+  const monthly = [...months].map(([month, totals]) => {
+    const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0))
+      .toISOString()
+      .slice(0, 10);
+    return {
+      month,
+      from: totals.from,
+      to: totals.to,
+      complete:
+        totals.from === `${month}-01` && totals.to === monthEnd && month < today.slice(0, 7),
+      spendingMinor: safe(totals.spending),
+      incomeMinor: safe(totals.income),
+    };
+  });
+  const categoryNames = categoryList(categories).map((c) => c.category);
   const weekdays = Array.from({ length: 7 }, () => 0);
   for (const row of selected)
     if (row.spending > 0n) weekdays[new Date(`${row.date}T00:00:00Z`).getUTCDay()]!++;
@@ -161,11 +182,33 @@ export function calculateInsights(
       spendingMinor: safe(d.spending),
       incomeMinor: safe(d.income),
     })),
-    monthly: [...months].map(([month, totals]) => ({
-      month,
-      spendingMinor: safe(totals.spending),
-      incomeMinor: safe(totals.income),
-    })),
+    monthly: monthly.map((month, index) => {
+      const previous = monthly[index - 1];
+      const comparable = month.complete && previous?.complete;
+      return {
+        ...month,
+        categories: categoryNames.map((category) => {
+          const amount = monthlyCategories.get(month.month)?.get(category) ?? 0n;
+          const priorAmount = previous
+            ? (monthlyCategories.get(previous.month)?.get(category) ?? 0n)
+            : null;
+          const change = comparable && priorAmount !== null ? amount - priorAmount : null;
+          // Round percentages to hundredths, keeping all money arithmetic in integers.
+          const basisPoints =
+            change !== null && priorAmount !== null && priorAmount > 0n
+              ? (change * 10000n + (change < 0n ? -(priorAmount / 2n) : priorAmount / 2n)) /
+                priorAmount
+              : null;
+          return {
+            category,
+            amountMinor: safe(amount),
+            previousAmountMinor: priorAmount === null ? null : safe(priorAmount),
+            changeMinor: change === null ? null : safe(change),
+            changePercent: basisPoints === null ? null : Number(basisPoints) / 100,
+          };
+        }),
+      };
+    }),
     largestExpenses: [...expenseRows]
       .sort((a, b) =>
         a.spending > b.spending ? -1 : a.spending < b.spending ? 1 : a.id.localeCompare(b.id),

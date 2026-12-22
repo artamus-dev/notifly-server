@@ -36,6 +36,10 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  app.useStaticAssets(
+    fileURLToPath(new URL('../node_modules/markdown-it/dist/browser/', import.meta.url)),
+    { prefix: '/dashboard/vendor/markdown-it/', index: false },
+  );
   app.useStaticAssets(fileURLToPath(new URL('../public/', import.meta.url)), {
     prefix: '/dashboard/',
     index: 'index.html',

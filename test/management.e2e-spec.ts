@@ -74,6 +74,13 @@ describe('dashboard and managed ledger (e2e)', () => {
     const response = await request(http).get('/dashboard/').expect(200);
     expect(response.text).toContain('Administrator token');
     expect(response.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(response.text).toContain('vendor/markdown-it/markdown-it.umd.min.js');
+    const markdown = await request(http)
+      .get('/dashboard/vendor/markdown-it/markdown-it.umd.min.js')
+      .expect(200);
+    expect(markdown.headers['content-type']).toMatch(/javascript/);
+    expect(markdown.headers['content-security-policy']).toContain("script-src 'self'");
+    await request(http).get('/dashboard/markdown.js').expect(200);
     await request(http).get('/api/v2/admin').expect(401);
     await request(http).get('/api/v2/admin').set('Authorization', auth()).expect(200);
     const device = await pair();
@@ -81,6 +88,45 @@ describe('dashboard and managed ledger (e2e)', () => {
       .get('/api/v2/admin')
       .set('Authorization', `Bearer ${device.token}`)
       .expect(401);
+  });
+  it('returns exact category MoM aggregates through the authenticated Insights endpoint', async () => {
+    await primary();
+    for (const { month, amountMinor } of [
+      { month: 0, amountMinor: 10000 },
+      { month: 1, amountMinor: 12000 },
+    ]) {
+      await request(http)
+        .post('/api/v2/admin/ledger')
+        .set('Authorization', auth())
+        .send({
+          ...entry,
+          eventId: `test-mom-${month}`,
+          category: '[TEST] Subscriptions',
+          amountMinor,
+          occurredAtMillis: Date.UTC(2024, month, 5),
+        })
+        .expect(201);
+    }
+    const response = await request(http)
+      .get('/api/v2/admin/insights?period=year&year=2024&timeZone=UTC')
+      .set('Authorization', auth())
+      .expect(200);
+    expect(response.body.monthly).toHaveLength(12);
+    expect(response.body.monthly[1]).toMatchObject({
+      month: '2024-02',
+      from: '2024-02-01',
+      to: '2024-02-29',
+      complete: true,
+      categories: [
+        {
+          category: '[TEST] Subscriptions',
+          amountMinor: 12000,
+          previousAmountMinor: 10000,
+          changeMinor: 2000,
+          changePercent: 20,
+        },
+      ],
+    });
   });
   it('blocks pending devices and protects the primary through HTTP and shared CLI service', async () => {
     const device = await pair();
