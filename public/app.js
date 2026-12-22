@@ -8,6 +8,7 @@ const state = {
   year: new Date().getFullYear(),
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   messages: [],
+  imports: null,
   request: 0,
 };
 const titles = {
@@ -41,12 +42,18 @@ function notice(message, error = false) {
   node.className = error ? 'error' : '';
   node.textContent = message;
 }
-async function api(path, { method = 'GET', body } = {}) {
+/** Models on a home computer answer slowly. This is just above the server's own limit. */
+const MODEL_TIMEOUT = 290_000;
+/** `background` requests outlive page changes, but never a sign-out. */
+async function api(path, { method = 'GET', body, background = false } = {}) {
+  const { token } = state;
   const generation = state.request;
   const options = {
     method,
     headers: { Authorization: `Bearer ${state.token}` },
-    signal: AbortSignal.timeout(path === 'ai/chat' ? 60_000 : 15_000),
+    signal: AbortSignal.timeout(
+      ['ai/chat', 'imports/read'].includes(path) ? MODEL_TIMEOUT : 15_000,
+    ),
   };
   if (body) {
     options.headers['Content-Type'] = 'application/json';
@@ -54,7 +61,8 @@ async function api(path, { method = 'GET', body } = {}) {
   }
   const response = await fetch(`/api/v2/admin${path ? `/${path}` : ''}`, options);
   const data = await response.json();
-  if (generation !== state.request) throw new DOMException('Navigation changed.', 'AbortError');
+  if (background ? token !== state.token : generation !== state.request)
+    throw new DOMException('Navigation changed.', 'AbortError');
   if (!response.ok) {
     if (response.status === 401) signOut();
     throw new Error(
@@ -890,7 +898,7 @@ async function chatPage() {
         el(
           'p',
           {},
-          'Set NOTIFLY_AI_PROVIDER, NOTIFLY_AI_MODEL, and NOTIFLY_AI_API_KEY in the server environment, then recreate the container. Use NOTIFLY_AI_BASE_URL for a compatible endpoint. Keys are never shown in the dashboard.',
+          'Set NOTIFLY_AI_PROVIDER, NOTIFLY_AI_MODEL, and NOTIFLY_AI_API_KEY in the server environment, then recreate the container. Use NOTIFLY_AI_BASE_URL for a compatible endpoint. A model on the server’s own computer needs no key. Keys are never shown in the dashboard.',
         ),
         el(
           'pre',
@@ -900,7 +908,7 @@ async function chatPage() {
         el(
           'p',
           { class: 'hint' },
-          'HTTPS is required for remote providers. Loopback HTTP is supported for local models.',
+          'HTTPS is required for remote providers. HTTP is accepted only for a model on the server’s own computer.',
         ),
       ),
     );
@@ -968,13 +976,13 @@ async function chatPage() {
     el(
       'p',
       { class: 'chat-disclosure' },
-      `Sending shares the selected period’s aggregate amounts, category names, dates, your question, and recent chat with ${config.provider} (${config.model}). Individual entries and transaction titles are not attached automatically. Chat stays in this tab’s memory.`,
+      `Sending shares the selected period’s aggregate amounts, category names, dates, your question, and recent chat with ${config.local ? `${config.model} on the server’s own computer` : `${config.host} (${config.model})`}. Individual entries and transaction titles are not attached automatically. Chat stays in this tab’s memory.`,
     ),
     el(
       'label',
       { class: 'checkbox' },
       el('input', { type: 'checkbox', required: true }),
-      'I agree to send this information to the configured provider.',
+      'I agree to send this information to the configured model.',
     ),
     el(
       'div',
@@ -997,6 +1005,7 @@ async function chatPage() {
       { class: 'report-note' },
       'AI can make mistakes. Check amounts against Insights. It cannot modify your ledger or device access.',
     ),
+    config.imports ? importPanel(config) : '',
   );
   if (state.messages.length)
     page.append(
@@ -1055,6 +1064,7 @@ async function render() {
 function signOut() {
   state.token = '';
   state.messages = [];
+  state.imports = null;
   state.overview = null;
   state.request++;
   $('#login').hidden = false;
@@ -1088,6 +1098,9 @@ $('#logout').addEventListener('click', () => {
   notice('Signed out.');
 });
 $('#refresh').addEventListener('click', render);
+window.addEventListener('beforeunload', (event) => {
+  if (state.imports) event.preventDefault();
+});
 window.addEventListener('hashchange', () => {
   notice('');
   render();

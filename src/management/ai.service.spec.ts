@@ -1,6 +1,15 @@
 import { AiService } from './ai.service.js';
 import { calculateInsights } from './insights.js';
 
+const answer = (body: object) =>
+  vi.fn<typeof fetch>().mockImplementation(async () => Response.json(body));
+const useOpenAi = (url: string, key = '') => {
+  vi.stubEnv('NOTIFLY_AI_PROVIDER', 'openai');
+  vi.stubEnv('NOTIFLY_AI_MODEL', '[TEST] model');
+  vi.stubEnv('NOTIFLY_AI_API_KEY', key);
+  vi.stubEnv('NOTIFLY_AI_BASE_URL', url);
+};
+
 describe('AI provider boundary', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -56,5 +65,53 @@ describe('AI provider boundary', () => {
     await expect(new AiService().chat('[TEST]', calculateInsights([]))).rejects.toThrow(
       'could not complete',
     );
+  });
+
+  it('uses a model on this computer without a key or HTTPS, and nothing else', async () => {
+    const fetchMock = answer({ choices: [{ message: { content: '[TEST] ok' } }] });
+    vi.stubGlobal('fetch', fetchMock);
+    useOpenAi('http://host.docker.internal:11434/v1/');
+    expect(new AiService().config()).toMatchObject({ enabled: true, local: true, imports: true });
+    await new AiService().chat('[TEST]', calculateInsights([]));
+    expect(fetchMock.mock.calls[0]![1]?.headers).not.toHaveProperty('Authorization');
+
+    useOpenAi('https://example.invalid/v1/');
+    expect(new AiService().config()).toMatchObject({
+      enabled: false,
+      local: false,
+      host: 'example.invalid',
+    });
+    useOpenAi('http://192.168.1.5:11434/v1/', '[TEST] key');
+    await expect(new AiService().chat('[TEST]', calculateInsights([]))).rejects.toThrow(
+      'require HTTPS',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the reasoning setting only when configured', async () => {
+    const fetchMock = answer({ choices: [{ message: { content: '[TEST] ok' } }] });
+    vi.stubGlobal('fetch', fetchMock);
+    useOpenAi('https://example.invalid/v1/', '[TEST] key');
+    await new AiService().chat('[TEST]', calculateInsights([]));
+    vi.stubEnv('NOTIFLY_AI_REASONING_EFFORT', 'none');
+    await new AiService().chat('[TEST]', calculateInsights([]));
+    const [first, second] = fetchMock.mock.calls.map((call) => JSON.parse(String(call[1]?.body)));
+    expect(first).not.toHaveProperty('reasoning_effort');
+    expect(second.reasoning_effort).toBe('none');
+  });
+
+  it('says so when the model is too slow', async () => {
+    useOpenAi('https://example.invalid/v1/', '[TEST] key');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('', 'TimeoutError')));
+    await expect(new AiService().readImage('', '', 'data:', {})).rejects.toThrow('too long');
+  });
+
+  it.each([null, '[TEST] half an ans'])('refuses a cut-off answer (%j)', async (content) => {
+    useOpenAi('https://example.invalid/v1/', '[TEST] key');
+    vi.stubGlobal(
+      'fetch',
+      answer({ choices: [{ finish_reason: 'length', message: { content } }] }),
+    );
+    await expect(new AiService().readImage('', '', 'data:', {})).rejects.toThrow('response limit');
   });
 });

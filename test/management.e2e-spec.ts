@@ -44,6 +44,15 @@ describe('dashboard and managed ledger (e2e)', () => {
     await app.close();
   });
   const auth = () => `Bearer ${admin}`;
+  const sendImport = (path: string, body: object) =>
+    request(http).post(`/api/v2/admin/imports${path}`).set('Authorization', auth()).send(body);
+  const accuracy = async () =>
+    (
+      await request(http)
+        .get('/api/v2/admin/imports/accuracy')
+        .set('Authorization', auth())
+        .expect(200)
+    ).body.types;
   async function pair() {
     const { code } = app.get(PairingService).createCode();
     return (
@@ -341,5 +350,147 @@ describe('dashboard and managed ledger (e2e)', () => {
     await request(http).get('/api/v2/admin').set('Authorization', `Bearer ${previous}`).expect(401);
     await request(http).get('/api/v2/admin').set('Authorization', auth()).expect(200);
     await request(http).get('/api/v1/transactions').set('Authorization', auth()).expect(401);
+  });
+
+  describe('file imports', () => {
+    const fileId = '3f0c2f5e-8f0b-4b57-9d5a-6a1f1c1f2b3c';
+    const { eventId: _, ...transaction } = entry;
+    const row = (n: number, extra: object = {}) => ({
+      row: n,
+      outcome: 'READ',
+      fixed: [] as string[],
+      entry: transaction,
+      ...extra,
+    });
+    const file = (rows: object[], extra: object = {}) => ({
+      id: fileId,
+      source: 'GCash',
+      kind: 'RECEIPT',
+      format: 'IMAGE',
+      rows,
+      ...extra,
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+
+    it('adds reviewed rows once, scores them once and offers them to phones', async () => {
+      const device = await primary();
+      const body = {
+        files: [
+          file([
+            row(0),
+            row(1, { fixed: ['category'] }),
+            row(2, { fixed: ['date', 'title'] }),
+            row(3, { outcome: 'MISSED' }),
+            row(4, { outcome: 'INVENTED', entry: undefined }),
+          ]),
+        ],
+      };
+      expect((await sendImport('', body).expect(201)).body).toEqual({ added: 4 });
+      expect((await sendImport('', body).expect(201)).body).toEqual({ added: 0 });
+      expect(await accuracy()).toEqual([
+        expect.objectContaining({
+          source: 'GCash',
+          files: 1,
+          rows: 5,
+          accuracyPercent: null,
+          missed: 1,
+          invented: 1,
+          fixed: { date: 1, title: 1, amount: 0, fee: 0, type: 0, category: 1 },
+        }),
+      ]);
+      const changes = await request(http).get('/api/v3/sync/changes').set(as(device)).expect(200);
+      expect(changes.body.rows).toHaveLength(4);
+    });
+
+    it('scores a type across spellings once it has 20 rows', async () => {
+      await primary();
+      const rows = Array.from({ length: 19 }, (_unused, n) => row(n));
+      await sendImport('', { files: [file(rows)] }).expect(201);
+      expect((await accuracy())[0].accuracyPercent).toBeNull();
+      const second = file([row(0, { fixed: ['amount'] })], {
+        id: '7b1d7c55-9a0e-4f0e-8a53-0d2f4b6c8e10',
+        source: ' gcash ',
+      });
+      await sendImport('', { files: [second] }).expect(201);
+      expect(await accuracy()).toEqual([
+        expect.objectContaining({ files: 2, rows: 20, accuracyPercent: 95 }),
+      ]);
+    });
+
+    it('stores nothing when any row is invalid or no primary device exists', async () => {
+      await sendImport('', { files: [file([row(0)])] }).expect(409);
+      await primary();
+      const bad = [
+        row(1, { entry: { ...transaction, amountMinor: 1.5 } }),
+        row(1, { entry: undefined }),
+        row(1, { entry: { ...transaction, note: '[TEST] private' } }),
+        row(1, { fixed: ['notes'] }),
+      ];
+      for (const invalid of bad)
+        await sendImport('', { files: [file([row(0), invalid])] }).expect(400);
+      const conflicting = row(0, { entry: { ...transaction, amountMinor: 1 } });
+      await sendImport('', { files: [file([row(0), conflicting])] }).expect(409);
+      const ledger = await request(http).get('/api/v2/admin/ledger').set('Authorization', auth());
+      expect(ledger.body.total).toBe(0);
+      expect(await accuracy()).toEqual([]);
+    });
+
+    it('finds duplicates in the shared ledger', async () => {
+      await primary();
+      await sendImport('', { files: [file([row(0)])] }).expect(201);
+      const { category: _category, ...movement } = transaction;
+      const candidate = { file: 0, ...movement };
+      const { body } = await sendImport('/matches', { candidates: [candidate, candidate] }).expect(
+        200,
+      );
+      expect(body.matches).toEqual([
+        expect.objectContaining({ in: 'LEDGER', title: movement.title }),
+        null,
+      ]);
+    });
+
+    it('reads a large page for the administrator only', async () => {
+      const page = {
+        source: 'GCash',
+        kind: 'RECEIPT',
+        period: '',
+        transactions: [
+          {
+            date: '2026-11-14',
+            time: '',
+            title: '[TEST]',
+            amount: '96.00',
+            fee: '',
+            type: 'EXPENSE',
+            category: 'Food',
+          },
+        ],
+      };
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          Response.json({ choices: [{ message: { content: JSON.stringify(page) } }] }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+      vi.stubEnv('NOTIFLY_AI_PROVIDER', 'openai');
+      vi.stubEnv('NOTIFLY_AI_MODEL', '[TEST] model');
+      vi.stubEnv('NOTIFLY_AI_BASE_URL', 'http://127.0.0.1:11434/v1/');
+      const image = `data:image/jpeg;base64,${'A'.repeat(2_000_000)}`;
+      const body = { image, today: '2026-12-22', source: 'GCash', period: 'Nov 2026' };
+      await request(http).post('/api/v2/admin/imports/read').send(body).expect(401);
+      const read = await sendImport('/read', body).expect(200);
+      expect(read.body.candidates[0]).toMatchObject({ amountMinor: 9600, date: '2026-11-14' });
+      await sendImport('/read', { ...body, image: 'https://example.invalid/a.jpg' }).expect(400);
+      await sendImport('/matches', { candidates: [], padding: image }).expect(413);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('serves the PDF reader but nothing else from its package', async () => {
+      await request(http).get('/dashboard/pdfjs/build/pdf.min.mjs').expect(200);
+      await request(http).get('/dashboard/pdfjs/package.json').expect(404);
+    });
   });
 });

@@ -1,6 +1,6 @@
 # Notifly
 
-Language for the personal ledger and its transaction-email intake.
+Language for the personal ledger and what is brought into it from emails and files.
 
 ## Language
 
@@ -13,12 +13,16 @@ A user-provided mailbox designated for transaction emails submitted to Notifly.
 _Avoid_: Notifly-hosted inbox
 
 **Transaction candidate**:
-A proposed interpretation of a transaction email awaiting approval. It may describe a new transaction or correspond to one already in the ledger.
+A proposed interpretation of a transaction email or an uploaded document awaiting approval. It may describe a new transaction or correspond to one already in the ledger.
 _Avoid_: Confirmed transaction, imported transaction
 
 **Transaction match**:
 A proposed association between a transaction candidate and an existing ledger transaction representing the same financial event.
 _Avoid_: Duplicate transaction
+
+**Document type**:
+The bank, app or shop that issued an uploaded document, its kind (receipt, bank statement, credit card statement or other) and whether it is a PDF or an image. Reading accuracy is tracked per document type.
+_Avoid_: Template, file type
 
 **Server owner**:
 The person who runs this server. They can read everything it stores, including household ledgers they are not in.

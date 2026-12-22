@@ -229,14 +229,79 @@ AI chat is optional. Set the `NOTIFLY_AI_*` variables below in `.env` and recrea
 It supports [OpenAI-compatible Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 and [Anthropic-compatible Messages](https://platform.claude.com/docs/en/api/messages/create).
 Set the provider, model id, API key and optionally the base URL; provider keys stay server-side.
-Use HTTPS endpoints; HTTP is accepted only for a model in the server's own loopback namespace.
-Inside Docker, host localhost is not container localhost.
+Remote endpoints must use HTTPS. HTTP without a key is accepted only for a model on the server's own
+computer: `localhost`, or `host.docker.internal` from a Docker Desktop container.
+
+`NOTIFLY_AI_REASONING_EFFORT` is optional and passed to OpenAI-compatible providers as is. If answers
+fail because the model reached its response limit, it is spending its whole budget on reasoning, so
+choose a lower effort. Accepted values depend on the model. For Vultr Serverless Inference:
+
+```
+NOTIFLY_AI_PROVIDER=openai
+NOTIFLY_AI_MODEL=glm-5.3-flash
+NOTIFLY_AI_BASE_URL=https://api.vultrinference.com/v1/
+NOTIFLY_AI_API_KEY=<your key>
+NOTIFLY_AI_REASONING_EFFORT=medium
+```
 
 Each send requires explicit UI consent and attaches period aggregates, category names,
 the user's question and recent conversation. Individual transactions and merchant titles are
 not automatically attached. Questions and chat may still contain sensitive information you
 type yourself. The model cannot change ledger entries or permissions. Chat remains in tab
 memory and can be downloaded as a plain-text report. Check AI-generated claims against Insights.
+
+### Import transactions from files
+
+On **Ask your ledger**, upload PDF statements, screenshots or app receipts. The configured model
+proposes transactions, and you check them against the page before anything is saved. This needs an
+OpenAI-compatible model that accepts images.
+
+- Locked PDFs ask for their password, which stays in the browser.
+- Dates are the transaction date, not the posting date. A line printed without a day, such as monthly
+  interest, is left for you to date.
+- Credit card payments and moves between your own accounts are transfers, so they do not count as
+  spending or income. BPI's `ELINK PAYMENT` lines, which name no sender, are transfers too. Refunds,
+  cashback and interest are income.
+- A row with the same amount as a ledger entry within three days is marked as a possible duplicate
+  and left unticked. Only entries your phone has already synced can be found.
+- **Reading accuracy** shows how often each type of document is read without a correction. Bank and credit
+  card statements are counted apart. A
+  percentage appears after 20 checked rows. It relies on your corrections, so a mistake you miss
+  counts as correct.
+- Files are never stored. With a remote model, whole page images leave your network, including
+  names, account numbers and balances.
+- Pesos only.
+
+Imported entries join the shared ledger. A phone receives them only if its app supports
+[two-way sync](docs/PROTOCOL.md#8-two-way-sync-v3).
+
+#### Use a local model with Ollama
+
+On a 16 GB graphics card Ollama gives models a 4,096-token context, which is too small for a
+statement page, and its OpenAI-compatible API cannot change that. Create a variant once:
+
+```
+FROM qwen3-vl:8b
+PARAMETER num_ctx 32768
+PARAMETER temperature 0
+```
+
+Save that as `Modelfile`, then run `ollama create notifly-vision -f Modelfile`. It uses about 10 GB
+of graphics memory. Set these in `.env` and recreate the container:
+
+```
+NOTIFLY_AI_PROVIDER=openai
+NOTIFLY_AI_MODEL=notifly-vision
+NOTIFLY_AI_BASE_URL=http://host.docker.internal:11434/v1/
+```
+
+Remove `NOTIFLY_AI_API_KEY` and `NOTIFLY_AI_REASONING_EFFORT` if they are set for another provider.
+Without Docker, or with host networking on Linux, use `http://localhost:11434/v1/`.
+
+It is less accurate than a good remote model: on real bank statements it misspelled names, misread an
+amount and mixed up rows on dense pages, so check every row. `qwen3-vl:8b` always reasons before it answers. On an RTX 5070 Ti a receipt takes 10 to 25 seconds
+and a statement
+page or a written report one to two minutes. `glm-5.3-flash` reads the same page in 10 to 20 seconds.
 
 ### Server settings
 

@@ -41,6 +41,19 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
     index: 'index.html',
     redirect: true,
   });
+  // PDF.js draws PDF pages in the browser; the page image is all the server ever receives.
+  const pdfjs = new URL('.', import.meta.resolve('pdfjs-dist/package.json'));
+  for (const folder of ['build', 'cmaps', 'standard_fonts', 'wasm'])
+    app.useStaticAssets(fileURLToPath(new URL(folder, pdfjs)), {
+      prefix: `/dashboard/pdfjs/${folder}/`,
+      index: false,
+    });
+  // Page images are the only large bodies. A parsed body is skipped by the 1 MB parser below.
+  app.useBodyParser('json', {
+    limit: '6mb',
+    type: (req) =>
+      (req as import('express').Request).originalUrl === `/${API_PREFIX}/v2/admin/imports/read`,
+  });
   app.useBodyParser('json', { limit: '1mb' });
   app.setGlobalPrefix(API_PREFIX);
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });

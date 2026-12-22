@@ -19,11 +19,13 @@ COPY src ./src
 # The only optional packages are TypeScript and @types, pulled in as optional peers of
 # @nestjs/swagger and drizzle-orm; none is used at runtime. Revisit if a dependency adds an
 # optional native binary. better-sqlite3 bundles every platform's binary and the SQLite
-# sources; keep only this platform's binary.
+# sources; keep only this platform's binary. The dashboard loads only part of pdfjs-dist.
 RUN npm run build \
  && npm prune --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund \
  && find node_modules/better-sqlite3/prebuilds -type f ! -name "linuxmusl-$(node -p process.arch).node" -delete \
- && rm -rf node_modules/better-sqlite3/deps node_modules/better-sqlite3/src
+ && rm -rf node_modules/better-sqlite3/deps node_modules/better-sqlite3/src \
+    node_modules/pdfjs-dist/legacy node_modules/pdfjs-dist/web node_modules/pdfjs-dist/types \
+    node_modules/pdfjs-dist/image_decoders node_modules/pdfjs-dist/build/*.map
 
 FROM base AS runtime
 ARG VERSION=dev

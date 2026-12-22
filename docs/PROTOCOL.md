@@ -265,8 +265,12 @@ webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 | GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                                                                                                                             |
 | POST /api/v2/admin/ledger              | Create an idempotent manual entry                                                                                                                                                |
 | GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                                                                                                                              |
-| GET /api/v2/admin/ai                   | Provider/model and whether chat is configured; never the key                                                                                                                     |
+| GET /api/v2/admin/ai                   | Provider, model, receiving host and whether chat is configured; never the key                                                                                                    |
 | POST /api/v2/admin/ai/chat             | Question, period/time zone and at most 8 prior turns; read-only answer                                                                                                           |
+| POST /api/v2/admin/imports/read        | Read one page image into transaction candidates; stores nothing                                                                                                                  |
+| POST /api/v2/admin/imports/matches     | Likely duplicates of candidates, in request order                                                                                                                                |
+| POST /api/v2/admin/imports             | Add reviewed entries and score their documents, all or nothing                                                                                                                   |
+| GET /api/v2/admin/imports/accuracy     | Reading accuracy per document type and model                                                                                                                                     |
 | GET /api/v2/ledger                     | Device with ledger access reads the latest 200 shared entries                                                                                                                    |
 | POST /api/v2/ledger                    | Device with ledger access creates a manual entry                                                                                                                                 |
 | POST /api/v2/webhooks/:id/transactions | Deliver a transaction with that webhook's bearer credential                                                                                                                      |
@@ -280,6 +284,28 @@ changed payloads reusing that eventId return 409. No primary device yet returns 
 Webhook credentials use `nfw_…`, are stored hashed, and have write-only access. The LAN socket
 filter still runs before routing. These endpoints do not accept arbitrary provider-specific
 webhook payloads or provider signatures.
+
+### File imports
+
+`read` takes `{ "image": "data:image/jpeg;base64,…", "today": "2026-12-22" }` (body up to 6 MB) and
+optionally the `source`, `period` and `holder` read from an earlier page. The reply repeats those three
+and adds the `kind`: `RECEIPT`, `BANK_STATEMENT`, `CARD_STATEMENT` or `OTHER`. Each candidate has `date`, `time`,
+`title`, `amountMinor`, `feeMinor`, `type` and `category`. Whatever the page does not settle is an
+empty string, or `null` for the amount. A cut-off or unreadable answer is a 502, never a partial page.
+
+`matches` takes `{ "candidates": [{ "file": 0, "title": …, "amountMinor": …, "currency": "PHP",
+"type": …, "occurredAtMillis": … }] }`. A match has the same amount within 3.5 days (three days, plus
+half a day for rows without a time), with or without the `feeMinor` of either side, and an agreeing type; a transfer agrees with any type. Each
+ledger entry matches one candidate at most. `in` is `LEDGER`, or `UPLOAD` for a row in another `file`.
+
+Saving takes `{ "files": [{ "id": "<UUID v4>", "source": "GCash", "kind": "RECEIPT",
+"format": "IMAGE", "rows": […] }] }`. Each row has a `row` number that is stable within its file, an
+`outcome` (`READ`, `MISSED` by the model, or `INVENTED`), the corrected fields in `fixed`, and, unless
+invented, an `entry` with the manual-entry fields except `eventId`. Repeating a request adds nothing
+and scores nothing twice. Leave out skipped rows, since they are not scored. The reply is `{ "added": 1 }`.
+
+Accuracy is `READ` rows with nothing fixed except `category`, divided by all rows, rounded down.
+`accuracyPercent` is `null` below 20 rows.
 
 Shared manual/webhook entries use UUIDs, which are also their v3 sync ids. The dashboard, reports
 and `GET /api/v2/ledger` show the one shared ledger that v3 syncs. Histories that devices other

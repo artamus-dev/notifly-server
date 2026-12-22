@@ -675,6 +675,121 @@ details[open] summary {
   flex: none;
   margin-top: 2px;
 }
+.imports {
+  margin-top: 48px;
+}
+.imports > .panel {
+  max-width: 920px;
+}
+.reading-accuracy {
+  margin-top: 40px;
+}
+.import-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.import-form {
+  display: grid;
+  gap: 20px;
+}
+.import-review {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: start;
+}
+.pages {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.pages canvas {
+  display: block;
+  width: 100%;
+}
+.pages.full-size canvas {
+  width: auto;
+}
+.page-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+.page-error p {
+  color: var(--danger);
+}
+.document-type {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+}
+.candidates {
+  list-style: none;
+  margin: 18px 0;
+  padding: 0;
+}
+.candidate {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.candidate-fields {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.candidate-fields .field {
+  grid-column: span 3;
+}
+.candidate-fields .when {
+  grid-column: span 5;
+}
+.candidate-fields .title {
+  grid-column: span 7;
+}
+.field {
+  margin: 0;
+}
+.field span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+.candidate .tick input {
+  width: 22px;
+  height: 22px;
+  margin-top: 11px;
+  accent-color: var(--accent);
+}
+.candidate button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 0.82rem;
+}
+.candidate.skipped input:not([type='checkbox']),
+.candidate.skipped select {
+  color: var(--muted);
+}
+.match {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--selected);
+  color: var(--text);
+  font-size: 0.82rem;
+}
 .loading {
   padding: 24px;
   background: var(--raised);
@@ -933,8 +1048,20 @@ details[open] summary {
     margin-top: 16px;
   }
   .split,
-  .insight-grid {
-    grid-template-columns: 1fr;
+  .insight-grid,
+  .import-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pages {
+    position: static;
+    max-height: 50vh;
+  }
+  .candidate-fields .field {
+    grid-column: span 6;
+  }
+  .candidate-fields .when,
+  .candidate-fields .title {
+    grid-column: 1 / -1;
   }
   .panel {
     padding: 20px;
