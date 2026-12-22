@@ -5,6 +5,7 @@ import { householdTransactions } from '../database/schema.js';
 import { createTestDatabase } from '../database/testing.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { PairingService } from '../devices/pairing.service.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import { ManagementService } from '../management/management.service.js';
 import { ChangeOperation } from '../transactions/dto/sync-changes.dto.js';
 import { TransactionType } from '../transactions/transaction-type.js';
@@ -53,9 +54,10 @@ describe('household ledgers', () => {
 
   beforeEach(() => {
     db = createTestDatabase();
-    devices = new DevicesService(db);
+    const serverLedger = new LedgerService(db);
+    devices = new DevicesService(db, serverLedger);
     pairing = new PairingService(db, loadAppConfig({ NOTIFLY_DATABASE_FILE: ':memory:' }));
-    new ManagementService(db, devices).issueAdminToken();
+    new ManagementService(db, devices, serverLedger).issueAdminToken();
     households = new HouseholdsService(db, devices);
     ledger = new HouseholdLedgerService(db);
   });

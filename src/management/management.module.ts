@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DevicesModule } from '../devices/devices.module.js';
+import { LedgerModule } from '../ledger/ledger.module.js';
 import { ServerModule } from '../server/server.module.js';
 import { AdminGuard } from './admin.guard.js';
 import { AiService } from './ai.service.js';
@@ -11,7 +12,7 @@ import {
 import { ManagementService } from './management.service.js';
 
 @Module({
-  imports: [DevicesModule, ServerModule],
+  imports: [DevicesModule, LedgerModule, ServerModule],
   providers: [ManagementService, AdminGuard, AiService],
   controllers: [ManagementController, ManualLedgerController, WebhooksController],
 })

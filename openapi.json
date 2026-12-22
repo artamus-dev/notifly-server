@@ -335,7 +335,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeviceDto"
+                  "$ref": "#/components/schemas/CurrentDeviceDto"
                 }
               }
             }
@@ -579,6 +579,175 @@
         "summary": "List synced transactions",
         "tags": [
           "transactions"
+        ]
+      }
+    },
+    "/api/v3/sync/changes": {
+      "get": {
+        "description": "Returns the current version of every row whose revision is above `after`, in revision order. Deleted rows are included without their financial fields.",
+        "operationId": "TwoWaySyncController_pull_v3",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Return rows whose revision is greater than this; 0 reads the whole ledger.",
+            "schema": {
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "format": "int64",
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked device token. Pair again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The device is not approved, or the server has no administrator credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "summary": "Read ledger changes",
+        "tags": [
+          "two-way sync"
+        ]
+      },
+      "post": {
+        "description": "Applies each change made on the current row revision and reports a CONFLICT for the rest. Any status other than 200 means nothing in the batch was stored.",
+        "operationId": "TwoWaySyncController_push_v3",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoWayChangesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoWayResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked device token. Pair again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The device is not approved, or the server has no administrator credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "summary": "Push revision-based changes",
+        "tags": [
+          "two-way sync"
         ]
       }
     },
@@ -3638,6 +3807,63 @@
           "message"
         ]
       },
+      "CurrentDeviceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Server-assigned device id.",
+            "example": "0b7c6f0e-4c1a-4a43-9c4f-2f1d8e1f6a52"
+          },
+          "name": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "osVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "pairedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "syncMode": {
+            "type": "string",
+            "description": "TWO_WAY allows the v3 sync routes; servers older than v3 omit this field.",
+            "enum": [
+              "UPLOAD_ONLY",
+              "WAITING",
+              "TWO_WAY"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "manufacturer",
+          "model",
+          "osVersion",
+          "appVersion",
+          "pairedAt",
+          "lastSeenAt",
+          "syncMode"
+        ]
+      },
       "SyncTransactionDto": {
         "type": "object",
         "properties": {
@@ -3824,6 +4050,245 @@
         "required": [
           "nextAfter",
           "items"
+        ]
+      },
+      "LedgerTransactionDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "description": "Positive amount in minor units.",
+            "example": 25000,
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "description": "When the money moved, in Unix epoch milliseconds.",
+            "example": 1761638400000,
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "description": "Transfer fee in minor units, charged on top of amountMinor. Omitted means 0.",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "example": "Jollibee",
+            "maxLength": 1000
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code. Only PHP syncs today.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
+          },
+          "type": {
+            "enum": [
+              "INCOME",
+              "EXPENSE",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "description": "Category name as shown in the app.",
+            "example": "Food",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "amountMinor",
+          "occurredAtMillis",
+          "title",
+          "currency",
+          "type",
+          "category"
+        ]
+      },
+      "LedgerRowDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ownChangeId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The caller's change id when the caller made this revision, otherwise null.",
+            "format": "int64"
+          },
+          "ownTransactionId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The caller's own v1 transaction id when the caller first uploaded the row over v1.",
+            "format": "int64"
+          },
+          "syncId": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "transaction": {
+            "description": "Absent on a deleted row.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerTransactionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "revision",
+          "ownChangeId",
+          "ownTransactionId",
+          "syncId",
+          "deleted"
+        ]
+      },
+      "FeedPageDto": {
+        "type": "object",
+        "properties": {
+          "headRevision": {
+            "type": "integer",
+            "description": "The ledger's highest revision; lower than a device's cursor means the server was restored.",
+            "format": "int64"
+          },
+          "nextAfter": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Pass as `after` for the next page; null on the last page.",
+            "format": "int64"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerRowDto"
+            }
+          }
+        },
+        "required": [
+          "headRevision",
+          "nextAfter",
+          "rows"
+        ]
+      },
+      "TwoWayChangeDto": {
+        "type": "object",
+        "properties": {
+          "changeId": {
+            "type": "integer",
+            "description": "Unique per device and never reused. Repeating it returns the first outcome.",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "description": "The row revision this change was made on; 0 for a transaction the server has not seen.",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "syncId": {
+            "type": "string",
+            "description": "The transaction's permanent random id, chosen by the device that first uploads it.",
+            "format": "uuid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "UPSERT",
+              "DELETE"
+            ]
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/LedgerTransactionDto"
+          }
+        },
+        "required": [
+          "changeId",
+          "baseRevision",
+          "syncId",
+          "operation"
+        ]
+      },
+      "TwoWayChangesDto": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TwoWayChangeDto"
+            }
+          }
+        },
+        "required": [
+          "changes"
+        ]
+      },
+      "TwoWayResultDto": {
+        "type": "object",
+        "properties": {
+          "changeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The row's revision after an APPLIED change, otherwise null.",
+            "format": "int64"
+          },
+          "syncId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "APPLIED",
+              "CONFLICT",
+              "UNKNOWN_BASE"
+            ]
+          },
+          "current": {
+            "$ref": "#/components/schemas/LedgerRowDto"
+          }
+        },
+        "required": [
+          "changeId",
+          "revision",
+          "syncId",
+          "outcome"
+        ]
+      },
+      "TwoWayResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "description": "One result per submitted change, in request order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TwoWayResultDto"
+            }
+          }
+        },
+        "required": [
+          "results"
         ]
       },
       "ApproveDeviceDto": {

@@ -15,7 +15,7 @@ import { ApiDeviceErrors, ErrorResponseDto } from '../common/api-docs.js';
 import type { Device } from '../database/schema.js';
 import { ServerIdentityService } from '../server/server-identity.service.js';
 import { DevicesService } from './devices.service.js';
-import { DeviceDto } from './dto/device.dto.js';
+import { CurrentDeviceDto, DeviceDto } from './dto/device.dto.js';
 import { PairDeviceResponseDto } from './dto/pair-device-response.dto.js';
 import { PairDeviceDto } from './dto/pair-device.dto.js';
 import { PairingService } from './pairing.service.js';
@@ -58,8 +58,8 @@ export class DevicesController {
   @ApiDeviceErrors()
   @AllowHouseholdDevices('ANY')
   @Get('me')
-  me(@CurrentDevice() device: Device): DeviceDto {
-    return DeviceDto.from(device);
+  me(@CurrentDevice() device: Device): CurrentDeviceDto {
+    return Object.assign(DeviceDto.from(device), { syncMode: this.devices.syncMode(device.id) });
   }
 
   @ApiOperation({

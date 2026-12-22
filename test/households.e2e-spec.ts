@@ -113,8 +113,10 @@ describe('household ledgers (e2e)', () => {
     expect(denied.sort()).toEqual([
       'get /api/v1/transactions',
       'get /api/v2/ledger',
+      'get /api/v3/sync/changes',
       'post /api/v1/sync/changes',
       'post /api/v2/ledger',
+      'post /api/v3/sync/changes',
     ]);
     expect(
       allowed.filter((r) => !/\/api\/v2\/household/.test(r) && !r.endsWith('/v1/devices/me')),
@@ -161,8 +163,17 @@ describe('household ledgers (e2e)', () => {
     const { device, token } = pair();
     app.get(DevicesService).approve(device.id);
     await call(token, 'get', 'ledger').expect(200);
+    const syncMode = async () =>
+      (
+        await request(http)
+          .get('/api/v1/devices/me')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200)
+      ).body.syncMode;
+    expect(await syncMode()).toBe('TWO_WAY');
     app.get(DevicesService).approve(device.id, 'HOUSEHOLD');
     await call(token, 'get', 'ledger').expect(403);
+    expect(await syncMode()).toBe('WAITING');
     await call(token, 'get', 'households').expect(200);
   });
 

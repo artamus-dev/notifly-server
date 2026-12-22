@@ -8,8 +8,9 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { hashSecret } from '../auth/secrets.js';
 import { InjectDatabase, type Database } from '../database/database.js';
-import { devices, ledgerEntries, serverMeta, transactions, webhooks } from '../database/schema.js';
+import { devices, ledgerEntries, serverMeta, syncRows, webhooks } from '../database/schema.js';
 import { DevicesService } from '../devices/devices.service.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import type { ManualEntryDto } from './management.dto.js';
 
 export interface LedgerItem {
@@ -30,6 +31,7 @@ export class ManagementService {
   constructor(
     @InjectDatabase() private readonly db: Database,
     private readonly devicesService: DevicesService,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   issueAdminToken(): string {
@@ -67,11 +69,11 @@ export class ManagementService {
         lastSeenAt: device.lastSeenAt,
         status: device.revokedAt ? 'revoked' : approved ? 'linked' : 'pending',
         primary,
-        permission: primary
-          ? 'sync'
-          : approved && this.devicesService.access(device.id) === 'HOUSEHOLD'
+        permission: !approved
+          ? 'none'
+          : this.devicesService.access(device.id) === 'HOUSEHOLD'
             ? 'household'
-            : 'manual',
+            : 'sync',
         recentlySeen:
           !device.revokedAt &&
           Boolean(device.lastSeenAt && Date.now() - device.lastSeenAt.getTime() < 120_000),
@@ -143,6 +145,8 @@ export class ManagementService {
         .from(ledgerEntries)
         .where(and(eq(ledgerEntries.sourceId, sourceId), eq(ledgerEntries.eventId, body.eventId)))
         .get();
+      // A deleted entry keeps no values to compare; its retry must not bring it back.
+      if (existing?.deletedAt) return { id: existing.id, duplicate: true };
       if (existing) {
         const same = [
           'title',
@@ -162,6 +166,7 @@ export class ManagementService {
         return { id: existing.id, duplicate: true };
       }
       const id = randomUUID();
+      const createdAt = new Date();
       tx.insert(ledgerEntries)
         .values({
           id,
@@ -175,9 +180,10 @@ export class ManagementService {
           category: body.category,
           occurredAtMillis: body.occurredAtMillis,
           feeMinor: body.feeMinor,
-          createdAt: new Date(),
+          createdAt,
         })
         .run();
+      this.ledgerService.addEntry(tx, id, sourceId, body, createdAt);
       return { id, duplicate: false };
     });
   }
@@ -185,16 +191,7 @@ export class ManagementService {
   ledger(): LedgerItem[] {
     const primary = this.devicesService.primaryId();
     if (!primary) return [];
-    const synced = this.db
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.deviceId, primary), isNull(transactions.deletedAt)))
-      .all();
-    const manual = this.db
-      .select()
-      .from(ledgerEntries)
-      .where(eq(ledgerEntries.primaryDeviceId, primary))
-      .all();
+    const rows = this.db.select().from(syncRows).where(isNull(syncRows.deletedAt)).all();
     const names = new Map(
       this.db
         .select()
@@ -203,9 +200,9 @@ export class ManagementService {
         .map((d) => [`device:${d.id}`, d.name]),
     );
     for (const hook of this.webhookList()) names.set(`webhook:${hook.id}`, hook.name);
-    return [
-      ...synced.map((r) => ({
-        id: `sync:${r.localId}`,
+    return rows
+      .map((r) => ({
+        id: r.syncId,
         title: r.title!,
         amountMinor: r.amountMinor!,
         currency: r.currency!,
@@ -213,10 +210,12 @@ export class ManagementService {
         category: r.category!,
         occurredAtMillis: r.occurredAtMillis!,
         feeMinor: r.feeMinor!,
-        source: 'Primary sync',
-        sourceId: `device:${primary}`,
-      })),
-      ...manual.map((r) => ({ ...r, source: names.get(r.sourceId) ?? 'Manual entry' })),
-    ].sort((a, b) => b.occurredAtMillis - a.occurredAtMillis || a.id.localeCompare(b.id));
+        source:
+          r.sourceId === `device:${primary}`
+            ? 'Primary sync'
+            : (names.get(r.sourceId) ?? 'Manual entry'),
+        sourceId: r.sourceId,
+      }))
+      .sort((a, b) => b.occurredAtMillis - a.occurredAtMillis || a.id.localeCompare(b.id));
   }
 }

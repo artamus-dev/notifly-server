@@ -9,6 +9,8 @@ import { DevicesService } from '../src/devices/devices.service.js';
 import { PairingService } from '../src/devices/pairing.service.js';
 import { ManagementService } from '../src/management/management.service.js';
 
+const as = (device: { token: string }) => ({ Authorization: `Bearer ${device.token}` });
+
 describe('dashboard and managed ledger (e2e)', () => {
   let app: NestExpressApplication;
   let http: Server;
@@ -98,7 +100,7 @@ describe('dashboard and managed ledger (e2e)', () => {
     });
     expect(JSON.stringify(overview.body)).not.toContain('tokenHash');
   });
-  it('lets approved secondary devices create manual entries but never sync', async () => {
+  it('lets approved secondary devices create manual entries but never sync over v1', async () => {
     const main = await primary();
     const secondary = await pair();
     await request(http)
@@ -135,6 +137,65 @@ describe('dashboard and managed ledger (e2e)', () => {
       .set('Authorization', `Bearer ${secondary.token}`)
       .send(entry)
       .expect(401);
+  });
+  it('syncs both ways between approved devices and refuses the rest', async () => {
+    const main = await primary();
+    const second = await pair();
+    const me = async (device: { token: string }) =>
+      (await request(http).get('/api/v1/devices/me').set(as(device)).expect(200)).body.syncMode;
+    const url = '/api/v3/sync/changes';
+    expect(await me(second)).toBe('WAITING');
+    await request(http).get(url).set(as(second)).expect(403);
+    await request(http)
+      .post(`/api/v2/admin/devices/${second.device.id}/approve`)
+      .set('Authorization', auth())
+      .expect(201);
+    expect(await me(second)).toBe('TWO_WAY');
+
+    const { eventId: _, ...transaction } = entry;
+    const change = {
+      changeId: 1,
+      syncId: '3f0c2f5e-8f0b-4b57-9d5a-6a1f1c1f2b3c',
+      baseRevision: 0,
+      operation: 'UPSERT',
+      transaction,
+    };
+    const push = (device: { token: string }, body: object) =>
+      request(http)
+        .post(url)
+        .set(as(device))
+        .send({ changes: [body] });
+    expect((await push(main, change).expect(200)).body.results[0]).toEqual({
+      changeId: 1,
+      syncId: change.syncId,
+      outcome: 'APPLIED',
+      revision: 1,
+    });
+    const page = await request(http).get(`${url}?after=0`).set(as(second)).expect(200);
+    expect(page.body.rows[0]).toMatchObject({ syncId: change.syncId, transaction });
+
+    for (const invalid of [
+      { ...change, transaction: { ...transaction, note: '[TEST] private' } },
+      { ...change, transaction: { ...transaction, id: 4 } },
+      { ...change, transaction: { ...transaction, amountMinor: 2 ** 53 } },
+      { ...change, syncId: 'not-an-id' },
+      { ...change, operation: 'DELETE', transaction: undefined },
+      { ...change, transaction: undefined },
+    ])
+      await push(second, invalid).expect(400);
+
+    // v1 carries no base revision, so a device that has synced both ways cannot go back to it.
+    await request(http)
+      .post('/api/v1/sync/changes')
+      .set(as(main))
+      .send({ changes: [{ changeId: 2, transactionId: 1, operation: 'DELETE' }] })
+      .expect(409);
+
+    await request(http)
+      .delete(`/api/v2/admin/devices/${second.device.id}`)
+      .set('Authorization', auth())
+      .expect(200);
+    await request(http).get(url).set(as(second)).expect(401);
   });
   it('deduplicates webhook retries, rejects changed reuse and revokes credentials', async () => {
     await primary();

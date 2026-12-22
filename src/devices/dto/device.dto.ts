@@ -1,3 +1,4 @@
+import { SyncMode } from '../devices.service.js';
 import type { Device } from '../../database/schema.js';
 
 export class DeviceDto {
@@ -23,4 +24,9 @@ export class DeviceDto {
       lastSeenAt: device.lastSeenAt,
     });
   }
+}
+
+export class CurrentDeviceDto extends DeviceDto {
+  /** TWO_WAY allows the v3 sync routes; servers older than v3 omit this field. */
+  syncMode: SyncMode;
 }

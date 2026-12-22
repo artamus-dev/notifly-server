@@ -180,9 +180,9 @@ shared LAN: an administrator token authorizes ledger access and device/integrati
 
 After enabling administration, **all existing devices need approval**. Their stored data is
 retained. The first approved device is the primary sync device; it cannot be revoked through
-the dashboard, HTTP API, or CLI. Choose it carefully. Other approved devices can create manual
-entries through the v2 ledger API but cannot upload automatic sync batches. Until administration
-is enabled, existing v1 pairing and sync behavior remains unchanged.
+the dashboard, HTTP API, or CLI. Choose it carefully. Every approved device can read,
+add, edit and delete the whole shared ledger through two-way sync. Until administration is
+enabled there is no approval step, so sync stays upload-only and existing v1 behavior is unchanged.
 
 **Approve another person's phone with "Approve for household only".** Plain approval lets a device
 read your whole ledger. Household-only approval limits it to the
@@ -204,7 +204,7 @@ phone heartbeat is assumed. Revoking a secondary device retains its ledger entri
 
 Manual and webhook entries belong to the primary device's shared ledger but have independent
 UUIDs, so they never overwrite Android Room ids. They are visible through the dashboard and
-v2 ledger API; the existing Android v1 sync queue does not automatically download them.
+v2 ledger API, and two-way sync (v3) offers them to every approved device for review.
 The dashboard displays the latest 200 entries; Insights covers the full shared ledger.
 
 ### Webhook integrations

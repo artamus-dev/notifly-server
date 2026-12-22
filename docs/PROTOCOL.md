@@ -4,15 +4,16 @@ The contract the notifly Android app implements to sync with a self-hosted notif
 Machine-readable schema: [`openapi.json`](../openapi.json) (regenerate with
 `npm run build && npm run openapi`). All bodies are JSON; all paths start with `/api`.
 
-| Step      | Endpoint                                                     | Auth         |
-| --------- | ------------------------------------------------------------ | ------------ |
-| Discover  | mDNS `_notifly._tcp`, `GET /api/discovery`                   | none         |
-| Pair      | `POST /api/v1/devices`                                       | pairing code |
-| Sync      | `POST /api/v1/sync/changes`                                  | device token |
-| Read back | `GET /api/v1/transactions`                                   | device token |
-| Self      | `GET` / `DELETE /api/v1/devices/me`                          | device token |
-| Health    | `GET /api/health`                                            | none         |
-| Household | `/api/v2/households…` ([section 7](#7-household-ledgers-v2)) | device token |
+| Step      | Endpoint                                                              | Auth         |
+| --------- | --------------------------------------------------------------------- | ------------ |
+| Discover  | mDNS `_notifly._tcp`, `GET /api/discovery`                            | none         |
+| Pair      | `POST /api/v1/devices`                                                | pairing code |
+| Sync      | `POST /api/v1/sync/changes`                                           | device token |
+| Read back | `GET /api/v1/transactions`                                            | device token |
+| Two-way   | `GET` / `POST /api/v3/sync/changes` ([section 8](#8-two-way-sync-v3)) | device token |
+| Self      | `GET` / `DELETE /api/v1/devices/me`                                   | device token |
+| Health    | `GET /api/health`                                                     | none         |
+| Household | `/api/v2/households…` ([section 7](#7-household-ledgers-v2))          | device token |
 
 ## 1. Discovery
 
@@ -32,7 +33,7 @@ not offered. Before pairing, confirm the address with `GET /api/discovery` (over
 secrets in the request; see [Transport security and pinning](#transport-security-and-pinning)):
 
 ```json
-{ "serverId": "8ed10052-…", "name": "Notifly", "version": "0.1.0", "apiVersions": ["1"] }
+{ "serverId": "8ed10052-…", "name": "Notifly", "version": "0.1.0", "apiVersions": ["1", "2", "3"] }
 ```
 
 Store `serverId` with the pairing. When a saved address stops answering, browse
@@ -229,7 +230,7 @@ Existing device approvals are initially pending; stored transaction data is not 
 Without an administrator credential configured, legacy v1 behavior is preserved. In managed
 mode a paired device can inspect `/api/v1/devices/me` while waiting, but ledger access requires
 approval. Only the first approved (primary) device may use `/api/v1/sync/changes`; secondary
-sync attempts return 403. All revocation paths return 409 for the primary device.
+attempts return 403. Every device approved for the ledger may use [two-way sync (v3)](#8-two-way-sync-v3). All revocation paths return 409 for the primary device.
 
 The pairing-code response includes `fingerprint`: the certificate fingerprint in display form
 (see [Transport security and pinning](#transport-security-and-pinning)), or `null` when the
@@ -265,10 +266,9 @@ Webhook credentials use `nfw_…`, are stored hashed, and have write-only access
 filter still runs before routing. These endpoints do not accept arbitrary provider-specific
 webhook payloads or provider signatures.
 
-Shared manual/webhook entries use UUIDs in a separate ledger namespace. Android v1 reads and
-sync remain device-local Room ids; it must adopt the v2 ledger to download these entries.
-Other pre-existing device histories remain stored and readable under their own v1 device token;
-the dashboard's shared ledger combines primary sync rows and shared manual/webhook rows only.
+Shared manual/webhook entries use UUIDs, which are also their v3 sync ids. The dashboard, reports
+and `GET /api/v2/ledger` show the one shared ledger that v3 syncs. Histories that devices other
+than the primary uploaded over v1 stay readable under their own token and are not in that ledger.
 
 Presence is `recentlySeen` when contact occurred within 120 seconds. It is informational,
 independent of approval, and does not assert an active connection. All UI reports reflect only
@@ -420,6 +420,85 @@ amounts per currency in 64-bit integers.
   can join or share, and the owner can cancel. After that every household route answers 404. The
   data is deleted on the next household request or server start.
 
+## 8. Two-way sync (v3)
+
+Every approved device on a managed server reads and writes one shared ledger. The server owner can
+read it: this is **not** end-to-end encrypted. The app's
+[ADR 0017](https://github.com/artamus-dev/notifly/blob/master/docs/adr/0017-bidirectional-self-hosted-sync-contract.md)
+holds the reasoning.
+
+`GET /api/v1/devices/me` returns `syncMode`: `TWO_WAY`, `WAITING` (needs approval for this ledger; a phone approved for households only stays here) or `UPLOAD_ONLY`
+(no administrator credential, so no approval step; v3 returns 403). Servers older than v3 omit it.
+After a device's first v3 request the server refuses its v1 uploads with 409, because v1 carries no
+base revision and could overwrite another device's change.
+
+### Reading
+
+`GET /api/v3/sync/changes?after=0&limit=100` (`limit` 1-100):
+
+```json
+{
+  "rows": [
+    {
+      "syncId": "3f0c2f5e-8f0b-4b57-9d5a-6a1f1c1f2b3c",
+      "revision": 12,
+      "deleted": false,
+      "transaction": { "title": "Jollibee", "amountMinor": 25000, "currency": "PHP", "…": "…" },
+      "ownChangeId": null,
+      "ownTransactionId": 17
+    }
+  ],
+  "headRevision": 12,
+  "nextAfter": null
+}
+```
+
+- `revision` is ledger-wide and strictly increasing, so it is the row's version and the cursor.
+  Each row appears once, in its current version, ordered by revision. Pass `nextAfter` as `after`
+  until it is `null`; then keep the last `revision` for the next sync.
+- `transaction` has the v1 fields without `id`. A deleted row (tombstone) has none.
+- `ownChangeId` is set when the calling device made this revision, so a device whose reply was lost
+  recognizes its own change instead of reporting a conflict with itself.
+- `ownTransactionId` is the calling device's v1 `transactionId` for rows it first uploaded over v1.
+  Adopt these sync ids before generating new ones, or old rows upload twice.
+- `headRevision` below the stored cursor, or a row below the revision already held, means the
+  server was replaced or restored from a backup. Stop, apply nothing and ask the person to re-pair.
+
+### Writing
+
+`POST /api/v3/sync/changes` with 1-100 changes:
+
+```json
+{
+  "changes": [
+    {
+      "changeId": 42,
+      "syncId": "3f0c2f5e-8f0b-4b57-9d5a-6a1f1c1f2b3c",
+      "baseRevision": 12,
+      "operation": "UPSERT",
+      "transaction": { "title": "Jollibee", "amountMinor": 26000, "…": "…" }
+    }
+  ]
+}
+```
+
+`baseRevision` is the row revision the change was made on, or 0 for a new transaction. `syncId` is a
+random UUID v4 the device chooses once per transaction. `DELETE` omits `transaction` and needs a
+`baseRevision` above 0. Each result has one `outcome`:
+
+| Outcome        | Meaning                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `APPLIED`      | Stored as `revision`. Repeating the `changeId` returns the same result.                  |
+| `CONFLICT`     | The row is no longer at `baseRevision`. Nothing changed; `current` is the row now.       |
+| `UNKNOWN_BASE` | The server has no such row although `baseRevision` is above 0: it was replaced/restored. |
+
+There is no last-write-wins. Changes in a batch succeed or conflict one by one, but any status other
+than 200 means none of them was stored. To resolve a conflict, resend with the current revision as
+`baseRevision`; naming a tombstone's revision is how a person explicitly restores a deleted row.
+Reusing a `changeId` for a different `syncId` returns 409.
+
+Tombstones are kept indefinitely and hold no financial fields. There is no purge.
+
 ## Android client notes
 
 - **TLS pinning.** Cleartext stays disabled (`usesCleartextTraffic=false`); the server is
@@ -440,6 +519,6 @@ on their own LAN, and it stores the allow-listed fields of confirmed transaction
 form so the owner's server can use them. It keeps the ADRs' boundaries that still apply: only
 confirmed transactions sync, only `SyncTransaction` fields leave the phone, a queued change is
 not delivered until the server acknowledges it, disconnecting a device keeps its data, and
-deletion of stored data is a separate action. Multi-device conflict resolution (ADR 0003) and
-the wider record scope (ADR 0004) are not implemented. This decision is recorded in the app's
-[ADR 0009](https://github.com/kryoware/notifly/blob/master/docs/adr/0009-self-hosted-lan-sync-server.md).
+deletion of stored data is a separate action. The wider record scope
+(ADR 0004) is not implemented. The two-way contract is recorded in the app's
+[ADR 0017](https://github.com/artamus-dev/notifly/blob/master/docs/adr/0017-bidirectional-self-hosted-sync-contract.md).

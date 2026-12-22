@@ -14,7 +14,7 @@ const titles = {
   overview: ['Your ledger, in good hands.', 'Review access. Keep incoming entries in view.'],
   devices: ['Devices you trust.', 'Approve access and see which devices have checked in recently.'],
   webhooks: ['A clear path in.', 'Manage the integrations allowed to create ledger entries.'],
-  ledger: ['Every entry, together.', 'Primary sync, manual entries, and incoming webhooks.'],
+  ledger: ['Every entry, together.', 'Synced devices, manual entries, and incoming webhooks.'],
   insights: [
     'See the shape of your spending.',
     'The same confirmed-transaction calculations as the Notifly app.',
@@ -206,10 +206,7 @@ function revokeControl(device) {
   );
 }
 function permissionLabel(device) {
-  return (
-    { sync: 'Sync enabled', household: 'Household only' }[device.permission] ??
-    'Manual entries only'
-  );
+  return { sync: 'Two-way sync', household: 'Household only' }[device.permission] ?? 'No access';
 }
 function deviceActions(device) {
   return el(
@@ -249,8 +246,8 @@ async function overview() {
             'p',
             {},
             pending.length > 1
-              ? `${pending.length} devices are waiting. Approve lets one read your ledger. Household only does not.`
-              : 'Approve lets it read your ledger. Household only keeps your ledger private.',
+              ? `${pending.length} devices are waiting. Approve lets one read, add, edit and delete every ledger entry. Household only does not.`
+              : 'Approve lets it read, add, edit and delete every ledger entry. Household only keeps your ledger private.',
           ),
         ),
         el(
@@ -412,13 +409,13 @@ async function devicesPage() {
     el(
       'p',
       {},
-      selected.primary
-        ? 'Sync transactions and create manual entries in the shared ledger.'
-        : selected.status === 'pending'
-          ? 'Approve lets this device read your ledger and add entries. Approve for household only limits it to household ledgers its user joins, which suits another person’s phone.'
+      selected.status === 'pending'
+        ? 'Approve lets this device read, add, edit and delete every transaction in your ledger. Approve for household only limits it to household ledgers its user joins, which suits another person’s phone.'
+        : selected.status !== 'linked'
+          ? 'This device can no longer sync. It keeps what it already downloaded.'
           : selected.permission === 'household'
             ? 'Use household ledgers it joins. It cannot read or add to your ledger.'
-            : 'Read your ledger and create manual entries. Automatic sync is unavailable.',
+            : 'Read, add, edit and delete every transaction in the shared ledger.',
     ),
     selected.primary
       ? el(

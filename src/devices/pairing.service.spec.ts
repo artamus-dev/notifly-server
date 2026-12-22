@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { DEVICE_TOKEN_PATTERN } from '../auth/secrets.js';
 import { loadAppConfig } from '../config/app.config.js';
 import { createTestDatabase } from '../database/testing.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import { DevicesService } from './devices.service.js';
 import { formatPairingCode } from './pairing-code.js';
 import { PairingService } from './pairing.service.js';
@@ -18,7 +19,7 @@ describe('PairingService and DevicesService', () => {
       db,
       loadAppConfig({ NOTIFLY_DATABASE_FILE: ':memory:', NOTIFLY_PAIRING_CODE_TTL_MINUTES: '10' }),
     );
-    devices = new DevicesService(db);
+    devices = new DevicesService(db, new LedgerService(db));
   });
 
   it('pairs a device once per code and authenticates its token', () => {
