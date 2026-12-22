@@ -373,6 +373,10 @@ describe('household ledgers', () => {
       ]);
       expect(members.filter(({ active }) => active).map(({ id }) => id)).toEqual([home.memberId]);
       expect(members).toHaveLength(3);
+
+      const quiet = join(owner, home.id);
+      households.endMembership(owner, home.id, quiet.memberId, undefined, T0);
+      expect(households.get(owner, home.id, T0).members).toHaveLength(3);
     });
 
     it('returns kept rows to a person who comes back only when they share them again', () => {
