@@ -3850,6 +3850,13 @@
               "WAITING",
               "TWO_WAY"
             ]
+          },
+          "syncCurrencies": {
+            "description": "Currency codes the sync routes accept; servers that omit it accept only PHP.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -3861,7 +3868,8 @@
           "appVersion",
           "pairedAt",
           "lastSeenAt",
-          "syncMode"
+          "syncMode",
+          "syncCurrencies"
         ]
       },
       "SyncTransactionDto": {
@@ -3905,10 +3913,30 @@
           },
           "currency": {
             "type": "string",
-            "description": "ISO 4217 code. Only PHP syncs today.",
+            "description": "ISO 4217 code, uppercase.",
             "example": "PHP",
             "enum": [
-              "PHP"
+              "PHP",
+              "USD",
+              "EUR",
+              "GBP",
+              "JPY",
+              "KRW",
+              "SGD",
+              "HKD",
+              "AUD",
+              "CAD",
+              "AED",
+              "SAR",
+              "QAR",
+              "KWD",
+              "BHD",
+              "CNY",
+              "TWD",
+              "MYR",
+              "THB",
+              "NZD",
+              "CHF"
             ]
           },
           "type": {
@@ -4086,10 +4114,30 @@
           },
           "currency": {
             "type": "string",
-            "description": "ISO 4217 code. Only PHP syncs today.",
+            "description": "ISO 4217 code, uppercase.",
             "example": "PHP",
             "enum": [
-              "PHP"
+              "PHP",
+              "USD",
+              "EUR",
+              "GBP",
+              "JPY",
+              "KRW",
+              "SGD",
+              "HKD",
+              "AUD",
+              "CAD",
+              "AED",
+              "SAR",
+              "QAR",
+              "KWD",
+              "BHD",
+              "CNY",
+              "TWD",
+              "MYR",
+              "THB",
+              "NZD",
+              "CHF"
             ]
           },
           "type": {
@@ -4348,14 +4396,6 @@
             "example": "Jollibee",
             "maxLength": 1000
           },
-          "currency": {
-            "type": "string",
-            "description": "ISO 4217 code. Only PHP syncs today.",
-            "example": "PHP",
-            "enum": [
-              "PHP"
-            ]
-          },
           "type": {
             "enum": [
               "INCOME",
@@ -4373,16 +4413,24 @@
           "eventId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Only PHP is accepted here.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
           }
         },
         "required": [
           "amountMinor",
           "occurredAtMillis",
           "title",
-          "currency",
           "type",
           "category",
-          "eventId"
+          "eventId",
+          "currency"
         ]
       },
       "Object": {
@@ -4600,14 +4648,6 @@
             "example": "Jollibee",
             "maxLength": 1000
           },
-          "currency": {
-            "type": "string",
-            "description": "ISO 4217 code. Only PHP syncs today.",
-            "example": "PHP",
-            "enum": [
-              "PHP"
-            ]
-          },
           "type": {
             "enum": [
               "INCOME",
@@ -4621,15 +4661,23 @@
             "description": "Category name as shown in the app.",
             "example": "Food",
             "maxLength": 200
+          },
+          "currency": {
+            "type": "string",
+            "description": "Only PHP is accepted here.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
           }
         },
         "required": [
           "amountMinor",
           "occurredAtMillis",
           "title",
-          "currency",
           "type",
-          "category"
+          "category",
+          "currency"
         ]
       },
       "HouseholdRowDto": {

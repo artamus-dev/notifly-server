@@ -1,4 +1,3 @@
-import { OmitType } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
@@ -16,7 +15,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Trim } from '../common/validation.js';
-import { SyncTransactionDto } from '../transactions/dto/sync-transaction.dto.js';
+import { PhpEntryDto } from '../transactions/dto/sync-transaction.dto.js';
 
 export class NameDto {
   @Trim()
@@ -33,7 +32,7 @@ export class ApproveDeviceDto {
   access?: 'LEDGER' | 'HOUSEHOLD';
 }
 
-export class ManualEntryDto extends OmitType(SyncTransactionDto, ['id'] as const) {
+export class ManualEntryDto extends PhpEntryDto {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{1,128}$/)
   eventId: string;

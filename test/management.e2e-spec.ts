@@ -204,6 +204,85 @@ describe('dashboard and managed ledger (e2e)', () => {
       .expect(200);
     await request(http).get(url).set(as(second)).expect(401);
   });
+  it('syncs other currencies over v3, including an edit of a row first uploaded over v1', async () => {
+    const main = await primary();
+    const { eventId: _, ...transaction } = entry;
+    await request(http)
+      .post('/api/v1/sync/changes')
+      .set(as(main))
+      .send({
+        changes: [
+          {
+            changeId: 1,
+            transactionId: 1,
+            operation: 'UPSERT',
+            transaction: { ...transaction, id: 1 },
+          },
+        ],
+      })
+      .expect(200);
+    const url = '/api/v3/sync/changes';
+    const rows = async () => (await request(http).get(url).set(as(main)).expect(200)).body.rows;
+    const [first] = await rows();
+    const added = ['USD', 'JPY', 'KWD'].map((currency, i) => ({
+      changeId: i + 3,
+      syncId: `3f0c2f5e-8f0b-4b57-9d5a-6a1f1c1f2b3${i}`,
+      baseRevision: 0,
+      operation: 'UPSERT',
+      transaction: { ...transaction, currency, amountMinor: 12_345 },
+    }));
+
+    for (const currency of ['XXX', 'usd'])
+      await request(http)
+        .post(url)
+        .set(as(main))
+        .send({
+          changes: [added[0], { ...added[1], transaction: { ...transaction, currency } }],
+        })
+        .expect(400);
+    expect(await rows()).toHaveLength(1);
+
+    const edit = {
+      changeId: 2,
+      syncId: first.syncId,
+      baseRevision: first.revision,
+      operation: 'UPSERT',
+      transaction: { ...transaction, currency: 'USD' },
+    };
+    const { body } = await request(http)
+      .post(url)
+      .set(as(main))
+      .send({ changes: [edit, ...added] })
+      .expect(200);
+    expect(body.results.map((r: { outcome: string }) => r.outcome)).toEqual(
+      Array(4).fill('APPLIED'),
+    );
+    expect((await rows()).map((r: { transaction: object }) => r.transaction)).toEqual(
+      [edit, ...added].map((c) => c.transaction),
+    );
+    const v1 = await request(http).get('/api/v1/transactions').set(as(main)).expect(200);
+    expect(v1.body.items).toEqual([{ ...transaction, id: 1, currency: 'USD' }]);
+  });
+  it('keeps manual and webhook entries in pesos only', async () => {
+    const main = await primary();
+    const hook = (
+      await request(http)
+        .post('/api/v2/admin/webhooks')
+        .set('Authorization', auth())
+        .send({ name: '[TEST] Webhook' })
+        .expect(201)
+    ).body;
+    for (const [path, token] of [
+      ['/api/v2/admin/ledger', admin],
+      ['/api/v2/ledger', main.token],
+      [hook.endpoint, hook.token],
+    ])
+      await request(http)
+        .post(path)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ ...entry, currency: 'USD' })
+        .expect(400);
+  });
   it('deduplicates webhook retries, rejects changed reuse and revokes credentials', async () => {
     await primary();
     const hook = (

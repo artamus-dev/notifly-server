@@ -56,7 +56,7 @@ describe('SyncChangesDto', () => {
     ['fractional amount', { amountMinor: 10.5 }, 'amountMinor:isInt'],
     ['amount as a string', { amountMinor: '100' }, 'amountMinor:isInt'],
     ['amount beyond 2^53 - 1', { amountMinor: 2 ** 53 }, 'amountMinor:max'],
-    ['other currencies', { currency: 'USD' }, 'currency:isIn'],
+    ['an unknown currency', { currency: 'XXX' }, 'currency:isIn'],
     ['unknown type', { type: 'GIFT' }, 'type:isEnum'],
     ['blank title', { title: '   ' }, 'title:isNotEmpty'],
     ['fee on an expense', { feeMinor: 5 }, 'feeMinor:feeOnlyOnTransfers'],

@@ -87,13 +87,16 @@ function action(label, run, className = '') {
     label,
   );
 }
-function money(amount) {
+function money(amount, currency = 'PHP') {
   const minor = BigInt(amount);
   const absolute = minor < 0n ? -minor : minor;
-  const cents = String(absolute % 100n).padStart(2, '0');
-  const formatted = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'PHP' })
-    .formatToParts(absolute / 100n)
-    .map((part) => (part.type === 'fraction' ? cents : part.value))
+  const formatter = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+  const digits = formatter.resolvedOptions().maximumFractionDigits;
+  const scale = 10n ** BigInt(digits);
+  const fraction = String(absolute % scale).padStart(digits, '0');
+  const formatted = formatter
+    .formatToParts(absolute / scale)
+    .map((part) => (part.type === 'fraction' ? fraction : part.value))
     .join('');
   return `${minor < 0n ? '−' : ''}${formatted}`;
 }
@@ -163,8 +166,8 @@ function transactionsTable(items) {
         el(
           'td',
           { class: `money ${item.type === 'INCOME' ? 'income' : ''}` },
-          `${item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '−' : ''}${money(item.amountMinor)}`,
-          item.feeMinor ? el('small', {}, `Fee ${money(item.feeMinor)}`) : null,
+          `${item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '−' : ''}${money(item.amountMinor, item.currency)}`,
+          item.feeMinor ? el('small', {}, `Fee ${money(item.feeMinor, item.currency)}`) : null,
         ),
         el('td', {}, item.source),
         el('td', {}, date(item.occurredAtMillis)),
@@ -763,6 +766,17 @@ async function insightsPage() {
       ),
     );
   page.append(stats);
+  if (data.otherCurrencies.length) {
+    const counts = data.otherCurrencies.map((o) => `${o.count} ${o.currency}`);
+    const single = counts.length === 1 && data.otherCurrencies[0].count === 1;
+    page.append(
+      el(
+        'p',
+        { class: 'report-note' },
+        `Not included: ${new Intl.ListFormat('en').format(counts)} transaction${single ? '' : 's'}. Totals are in pesos only.`,
+      ),
+    );
+  }
   const series = state.period === 'year' ? data.monthly : data.daily;
   const spending = el(
     'section',

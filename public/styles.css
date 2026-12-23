@@ -626,6 +626,9 @@ details[open] summary {
   padding-top: 22px;
   font-size: 0.8rem;
 }
+.stats + .report-note {
+  padding: 0 0 22px;
+}
 .chat-layout {
   max-width: 920px;
 }

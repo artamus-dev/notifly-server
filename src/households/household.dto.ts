@@ -27,7 +27,7 @@ import { ApiInt64Property, ApiInt64PropertyOptional } from '../common/api-docs.j
 import { MAX_SAFE_INTEGER, Trim } from '../common/validation.js';
 import { ListTransactionsQueryDto } from '../transactions/dto/list-transactions-query.dto.js';
 import { ChangeOperation, MAX_CHANGES_PER_REQUEST } from '../transactions/dto/sync-changes.dto.js';
-import { SyncTransactionDto } from '../transactions/dto/sync-transaction.dto.js';
+import { PhpEntryDto } from '../transactions/dto/sync-transaction.dto.js';
 
 /** Lowercase only: SQLite compares text exactly, so two spellings would be two ids. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -112,7 +112,7 @@ export class OfferOwnershipDto {
   memberId: string;
 }
 
-export class SharedTransactionDto extends OmitType(SyncTransactionDto, ['id'] as const) {}
+export class SharedTransactionDto extends PhpEntryDto {}
 
 @ValidatorConstraint({ name: 'householdChangeIsComplete' })
 class HouseholdChangeIsComplete implements ValidatorConstraintInterface {
