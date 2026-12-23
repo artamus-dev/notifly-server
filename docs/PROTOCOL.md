@@ -153,12 +153,26 @@ Authorization: Bearer nfy_…
 | `operation`        | `PendingChangeEntity.operation`     | `UPSERT` or `DELETE`                                                                     |
 | `transaction`      | `Transaction.toSyncTransaction()`   | UPSERT only; `id` must equal `transactionId`                                             |
 | `title`            | `SyncTransaction.title`             | 1–1000 characters after trimming                                                         |
-| `amountMinor`      | `SyncTransaction.amountMinor`       | integer ≥ 1, centavos                                                                    |
-| `currency`         | `SyncTransaction.currency`          | `PHP`                                                                                    |
+| `amountMinor`      | `SyncTransaction.amountMinor`       | integer ≥ 1, the currency's own minor units (see below)                                  |
+| `currency`         | `SyncTransaction.currency`          | a code from `syncCurrencies`, uppercase                                                  |
 | `type`             | `SyncTransaction.type`              | `INCOME`, `EXPENSE` or `TRANSFER`                                                        |
 | `category`         | `SyncTransaction.category`          | 1–200 characters after trimming                                                          |
 | `occurredAtMillis` | `SyncTransaction.occurredAtMillis`  | integer 0–8.64 × 10^15, Unix epoch ms (the JavaScript `Date` range)                      |
 | `feeMinor`         | `SyncTransaction.feeMinor`          | integer ≥ 0, only non-zero on `TRANSFER`; may be omitted (kotlinx default), never `null` |
+
+`syncCurrencies` in `GET /api/v1/devices/me` lists the accepted codes: PHP, USD, EUR, GBP, JPY,
+KRW, SGD, HKD, AUD, CAD, AED, SAR, QAR, KWD, BHD, CNY, TWD, MYR, THB, NZD and CHF. Amounts and
+fees are native minor units at the ISO 4217 scale (no decimals for JPY and KRW, three for KWD and
+BHD, two for the rest). The server never converts or rescales them. Clients must:
+
+- never send a code the server did not list: one unsupported row fails the whole batch with `400`.
+  Without `syncCurrencies`, assume PHP only;
+- set aside a received row whose code they cannot represent, never treat it as pesos;
+- after gaining support for a currency, read the v3 feed again from `after=0`, because the cursor
+  is already past the rows that were set aside.
+
+Downgrading the server after non-peso rows are stored makes the older build's reports count them as
+pesos.
 
 Integers are capped at 2^53 − 1 because JSON numbers are exact only up to there; larger
 values (and `amountMinor + feeMinor` above it) are rejected, never rounded. **Any property not
@@ -193,9 +207,9 @@ be stored even by a buggy client.
 - **Deletes are tombstones.** `DELETE` erases the stored financial fields and keeps
   `(device, transactionId, changeId)`. A later `UPSERT` with a higher `changeId` (the user
   confirmed the row again) restores it.
-- **First pair.** After pairing, the app re-queues every confirmed PHP transaction and uploads
+- **First pair.** After pairing, the app re-queues every confirmed transaction in a listed currency and uploads
   the queue in batches of at most 100, acknowledging a batch only after its `200`. A queued
-  change whose row is gone, or is no longer a confirmed PHP transaction, is sent as `DELETE`.
+  change whose row is gone, or is no longer a confirmed transaction in a listed currency, is sent as `DELETE`.
 - **Device scope.** Ids are the app's local Room ids, so each paired device has its own id space
   on the server. Pairing again (for example after clearing app data) starts a new device.
 
@@ -259,7 +273,8 @@ webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 
 Manual/webhook bodies contain the existing SyncTransaction fields **except `id`**, plus an
 `eventId` of 1–128 ASCII letters, digits, underscores or hyphens. All existing money, type,
-fee and unknown-property validations apply. Deduplication is scoped to the sending device,
+fee and unknown-property validations apply, except that
+`currency` must be `PHP`. Deduplication is scoped to the sending device,
 administrator or webhook. Exact retries return `{ "id": "<UUID>", "duplicate": true }`;
 changed payloads reusing that eventId return 409. No primary device yet returns 409.
 Webhook credentials use `nfw_…`, are stored hashed, and have write-only access. The LAN socket
@@ -282,6 +297,9 @@ History entries are `{ "role": "user" | "assistant", "content": "…" }`, capped
 questions at 4000 chars. Calls are limited to 10 per minute per peer address and time out
 after 45 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
 Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
+
+Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
+empty when there are none) reports the selected period's rows in other currencies that were left out.
 
 ## 7. Household ledgers (v2)
 
@@ -395,8 +413,8 @@ the row's permanent random id and may appear once per batch. `changeId` is new f
 oldest change first. A removed row has `transaction: null`. Read until `hasMore` is false, store the
 page and `nextAfter` in one local transaction, and continue from there. If `revision` is lower than
 the stored cursor, the server was replaced or restored: stop and ask the person. `members` includes
-former members whose rows remain, with `active: false`. The server returns no totals; clients add
-amounts per currency in 64-bit integers.
+former members whose rows remain, with `active: false`. Household entries accept PHP only. The server
+returns no totals; clients add amounts per currency in 64-bit integers.
 
 ### Leaving, roles and ownership
 
@@ -429,6 +447,8 @@ holds the reasoning.
 
 `GET /api/v1/devices/me` returns `syncMode`: `TWO_WAY`, `WAITING` (needs approval for this ledger; a phone approved for households only stays here) or `UPLOAD_ONLY`
 (no administrator credential, so no approval step; v3 returns 403). Servers older than v3 omit it.
+It also returns `syncCurrencies`, the codes the sync routes accept; a server that omits it accepts
+only PHP (see section 3 for the client rules).
 After a device's first v3 request the server refuses its v1 uploads with 409, because v1 carries no
 base revision and could overwrite another device's change.
 

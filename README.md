@@ -205,7 +205,8 @@ phone heartbeat is assumed. Revoking a secondary device retains its ledger entri
 Manual and webhook entries belong to the primary device's shared ledger but have independent
 UUIDs, so they never overwrite Android Room ids. They are visible through the dashboard and
 v2 ledger API, and two-way sync (v3) offers them to every approved device for review.
-The dashboard displays the latest 200 entries; Insights covers the full shared ledger.
+The dashboard displays the latest 200 entries; Insights totals the PHP entries of the shared ledger and reports how many entries in other
+currencies it left out.
 
 ### Webhook integrations
 

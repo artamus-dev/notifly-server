@@ -13,7 +13,10 @@ function safe(value: bigint): number {
 const shift = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-/** Mirrors the app's confirmed-only normalization: transfer principal is not spending. */
+/**
+ * Mirrors the app's confirmed-only normalization: transfer principal is not spending.
+ * Totals cover PHP only; other currencies are counted in `otherCurrencies`, never added.
+ */
 export function calculateInsights(
   rows: LedgerItem[],
   period = '30',
@@ -76,8 +79,13 @@ export function calculateInsights(
             ? BigInt(row.amountMinor)
             : 0n,
     }));
-  const selected = normalized.filter((r) => r.date >= from && r.date <= to);
-  const prior = normalized.filter((r) => r.date >= previousFrom && r.date <= previousTo);
+  const pesos = normalized.filter((r) => r.currency === 'PHP');
+  const selected = pesos.filter((r) => r.date >= from && r.date <= to);
+  const prior = pesos.filter((r) => r.date >= previousFrom && r.date <= previousTo);
+  const others = new Map<string, number>();
+  for (const row of normalized)
+    if (row.currency !== 'PHP' && row.date >= from && row.date <= to)
+      others.set(row.currency, (others.get(row.currency) ?? 0) + 1);
   const sum = (items: typeof selected, key: 'income' | 'spending') =>
     items.reduce((total, r) => total + r[key], 0n);
   const income = sum(selected, 'income');
@@ -126,6 +134,9 @@ export function calculateInsights(
     from,
     to,
     currency: 'PHP',
+    otherCurrencies: [...others]
+      .map(([currency, count]) => ({ currency, count }))
+      .sort((a, b) => a.currency.localeCompare(b.currency)),
     days,
     incomeMinor: safe(income),
     spendingMinor: safe(spending),

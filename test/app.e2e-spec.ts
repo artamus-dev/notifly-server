@@ -106,6 +106,8 @@ describe('notifly server (e2e)', () => {
       appVersion: '0.12.0',
       syncMode: 'UPLOAD_ONLY',
     });
+    expect(me.body.syncCurrencies).toHaveLength(21);
+    expect(me.body.syncCurrencies).toEqual(expect.arrayContaining(['PHP', 'USD', 'JPY', 'KWD']));
     // Without an administrator there is no approval step, so the ledger is not handed out.
     await request(http).get('/api/v3/sync/changes').set(auth).expect(403);
 
@@ -152,6 +154,38 @@ describe('notifly server (e2e)', () => {
     expect(JSON.stringify(response.body)).not.toContain('device-only note');
     const list = await request(http).get('/api/v1/transactions').set(auth).expect(200);
     expect(list.body.items).toEqual([]);
+  });
+
+  it('keeps other currencies in their own minor units and rejects unknown codes', async () => {
+    const auth = { Authorization: `Bearer ${await pair()}` };
+    const rows = ['USD', 'JPY', 'KWD'].map((currency, i) => ({
+      ...transaction,
+      id: i + 1,
+      currency,
+      amountMinor: 12_345,
+      feeMinor: 0,
+    }));
+    const upload = (items: typeof rows) =>
+      request(http)
+        .post('/api/v1/sync/changes')
+        .set(auth)
+        .send({
+          changes: items.map((row) => ({
+            changeId: row.id,
+            transactionId: row.id,
+            operation: 'UPSERT',
+            transaction: row,
+          })),
+        });
+    const list = async () =>
+      (await request(http).get('/api/v1/transactions').set(auth).expect(200)).body.items;
+
+    for (const currency of ['XXX', 'usd'])
+      await upload([rows[0]!, { ...rows[1]!, currency }]).expect(400);
+    expect(await list()).toEqual([]);
+
+    await upload(rows).expect(200);
+    expect(await list()).toEqual(rows);
   });
 
   it('rejects wrong pairing codes', async () => {

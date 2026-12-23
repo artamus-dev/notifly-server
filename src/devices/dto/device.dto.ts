@@ -29,4 +29,7 @@ export class DeviceDto {
 export class CurrentDeviceDto extends DeviceDto {
   /** TWO_WAY allows the v3 sync routes; servers older than v3 omit this field. */
   syncMode: SyncMode;
+
+  /** Currency codes the sync routes accept; servers that omit it accept only PHP. */
+  syncCurrencies: string[];
 }

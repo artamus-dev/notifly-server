@@ -1,3 +1,4 @@
+import { OmitType } from '@nestjs/swagger';
 import {
   IsEnum,
   IsIn,
@@ -49,7 +50,7 @@ class AmountPlusFeeIsSafe implements ValidatorConstraintInterface {
  * Wire form of the app's `SyncTransaction`: an explicit allow-list of cloud fields. Unknown
  * properties (notes, notification text, capture ids, accounts) are rejected, never stored.
  *
- * Money is an integer count of minor units (centavos). JSON numbers are exact only up to
+ * Money is an integer count of the currency's minor units. JSON numbers are exact only up to
  * 2^53 - 1, so larger values are rejected instead of being silently rounded.
  */
 export class SyncTransactionDto {
@@ -74,7 +75,7 @@ export class SyncTransactionDto {
   @Max(MAX_SAFE_INTEGER)
   amountMinor: number;
 
-  /** ISO 4217 code. Only PHP syncs today. @example "PHP" */
+  /** ISO 4217 code, uppercase. @example "PHP" */
   @IsIn(SUPPORTED_CURRENCIES)
   currency: string;
 
@@ -104,4 +105,11 @@ export class SyncTransactionDto {
   @Validate(FeeOnlyOnTransfers)
   @Validate(AmountPlusFeeIsSafe)
   feeMinor: number = 0;
+}
+
+/** For routes whose tables have CHECK currency = 'PHP': manual, webhook and household entries. */
+export class PhpEntryDto extends OmitType(SyncTransactionDto, ['id', 'currency'] as const) {
+  /** Only PHP is accepted here. @example "PHP" */
+  @IsIn(['PHP'])
+  currency: string;
 }

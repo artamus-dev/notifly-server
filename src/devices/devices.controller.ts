@@ -14,6 +14,7 @@ import { Public } from '../auth/public.decorator.js';
 import { ApiDeviceErrors, ErrorResponseDto } from '../common/api-docs.js';
 import type { Device } from '../database/schema.js';
 import { ServerIdentityService } from '../server/server-identity.service.js';
+import { SUPPORTED_CURRENCIES } from '../transactions/transaction-type.js';
 import { DevicesService } from './devices.service.js';
 import { CurrentDeviceDto, DeviceDto } from './dto/device.dto.js';
 import { PairDeviceResponseDto } from './dto/pair-device-response.dto.js';
@@ -59,7 +60,10 @@ export class DevicesController {
   @AllowHouseholdDevices('ANY')
   @Get('me')
   me(@CurrentDevice() device: Device): CurrentDeviceDto {
-    return Object.assign(DeviceDto.from(device), { syncMode: this.devices.syncMode(device.id) });
+    return Object.assign(DeviceDto.from(device), {
+      syncMode: this.devices.syncMode(device.id),
+      syncCurrencies: [...SUPPORTED_CURRENCIES],
+    });
   }
 
   @ApiOperation({

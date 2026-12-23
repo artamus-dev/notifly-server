@@ -105,6 +105,32 @@ describe('app Insights port', () => {
       calculateInsights([row({ amountMinor: Number.MAX_SAFE_INTEGER }), row()], '30', 'UTC', now),
     ).toThrow('safe integer');
   });
+  it('totals pesos only and counts the other currencies of the selected period', () => {
+    const usd = { currency: 'USD', title: '[TEST] Dollar', category: '[TEST] Travel' };
+    const pesos = [row(), row({ occurredAtMillis: Date.parse('2026-03-05T12:00:00Z') })];
+    const result = calculateInsights(
+      [
+        ...pesos,
+        row({ ...usd, amountMinor: 999999 }),
+        row({ ...usd, type: 'INCOME' }),
+        row({ ...usd, type: 'TRANSFER', feeMinor: 500 }),
+        row({ currency: 'JPY' }),
+        row({ ...usd, occurredAtMillis: Date.parse('2026-03-05T12:00:00Z') }),
+        row({ currency: 'KWD', occurredAtMillis: Date.parse('2026-01-01T12:00:00Z') }),
+      ],
+      '7',
+      'UTC',
+      now,
+    );
+    expect(result).toEqual({
+      ...calculateInsights(pesos, '7', 'UTC', now),
+      otherCurrencies: [
+        { currency: 'JPY', count: 1 },
+        { currency: 'USD', count: 3 },
+      ],
+    });
+    expect(calculateInsights(pesos, '7', 'UTC', now).otherCurrencies).toEqual([]);
+  });
   it('rejects invalid time zones', () => {
     expect(() => calculateInsights([], '7', '[TEST] invalid', now)).toThrow('time zone');
   });

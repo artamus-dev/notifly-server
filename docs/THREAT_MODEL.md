@@ -108,7 +108,8 @@ separate UUIDs so a webhook cannot overwrite a phone's local transaction ids. Ho
 LAN-only; internet service callbacks require a different explicitly designed deployment.
 
 Optional AI integration is an explicit outbound data boundary. Only the configured provider
-receives the selected period's aggregates, category names, question and recent chat; merchant
+receives the selected period's aggregates, counts of entries per non-PHP currency, category names,
+question and recent chat; merchant
 titles and individual transactions are not automatically attached. UI consent is required before
 each send. User-written questions/chat may themselves contain sensitive data. Provider API keys
 stay in the server environment and are never returned to the browser or logged. Remote endpoints
