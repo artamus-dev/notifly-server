@@ -9,6 +9,7 @@ const state = {
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   messages: [],
   imports: null,
+  importSection: null,
   request: 0,
 };
 const titles = {
@@ -1068,6 +1069,7 @@ function signOut() {
   state.token = '';
   state.messages = [];
   state.imports = null;
+  state.importSection = null;
   state.overview = null;
   state.request++;
   $('#login').hidden = false;

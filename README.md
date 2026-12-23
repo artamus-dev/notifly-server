@@ -267,7 +267,7 @@ OpenAI-compatible model that accepts images.
   spending or income. BPI's `ELINK PAYMENT` lines, which name no sender, are transfers too. Refunds,
   cashback and interest are income.
 - A row with the same amount as a ledger entry within three days is marked as a possible duplicate
-  and left unticked. Only entries your phone has already synced can be found.
+  and left unticked. Transactions that are still only on your phone cannot be found.
 - **Reading accuracy** shows how often each type of document is read without a correction. Bank and credit
   card statements are counted apart. A
   percentage appears after 20 checked rows. It relies on your corrections, so a mistake you miss

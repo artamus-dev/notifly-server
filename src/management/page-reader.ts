@@ -107,7 +107,7 @@ const MONTH_ONLY = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,
 const TRAILING_ACCOUNT = /\s*(?:[\s,.]A\/C\s*#?\s*[X\d-]*|\.{2,}[\sX\d)-]*|X{3,}[\d-]+)$/i;
 
 /** BPI prints no sender on these lines. The ledger's owner counts them as their own money. */
-const OWN_MONEY = /\bELINK PAYMENT\b/i;
+const OWN_MONEY = /\bELINK PAYMENT\b(?!.*\b(?:fee|charge)\b)/i;
 
 const words = (name: string): string[] => name.toUpperCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

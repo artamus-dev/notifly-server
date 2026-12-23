@@ -723,11 +723,10 @@ function accuracyView(types) {
   );
 }
 
-let importSection;
 let importConfig;
 /** Redraws only this section, so a chat answer or a slow page never discards the other's input. */
 function drawImports() {
-  if (!importSection?.isConnected) return;
+  if (!state.importSection?.isConnected) return;
   const job = state.imports;
   const parts = [
     heading(
@@ -767,11 +766,16 @@ function drawImports() {
         if (error.name !== 'AbortError') notice(error.message, true);
       });
   }
-  importSection.replaceChildren(...parts);
+  state.importSection.replaceChildren(...parts);
 }
 globalThis.importPanel = (config) => {
   importConfig = config;
-  importSection = el('section', { class: 'imports' });
+  // A chat answer redraws the page. Chosen files and a typed password live only in their inputs.
+  const typing = state.imports
+    ? state.importSection?.querySelector('input[type=password]')
+    : state.importSection?.querySelector('#import-files')?.files.length;
+  if (typing) return state.importSection;
+  state.importSection = el('section', { class: 'imports' });
   queueMicrotask(drawImports);
-  return importSection;
+  return state.importSection;
 };

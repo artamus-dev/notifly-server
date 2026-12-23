@@ -124,6 +124,7 @@ describe('page reader', () => {
     ['InstaPay Transfer Fee TRANSFER TO OTHER BANK', 'EXPENSE', 'EXPENSE'],
     ['Bills Payment TO: [TEST] BILLER', 'EXPENSE', 'EXPENSE'],
     ['[TEST] ELINK PAYMENT INTER-BANK FUND TRANSFER', 'INCOME', 'TRANSFER'],
+    ['[TEST] ELINK PAYMENT FEE', 'EXPENSE', 'EXPENSE'],
   ])('settles the type of %j read as %s to %s', (printedText, type, expected) => {
     const answer = page([{ ...row, fee: '', printedText, type }], 'BANK_STATEMENT');
     expect(parsePage(answer).candidates[0]!.type).toBe(expected);
