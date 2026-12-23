@@ -112,6 +112,8 @@ describe('page reader', () => {
       candidates: [{ type: 'INCOME', title: '[TEST] MARIA' }],
     });
     expect(parsePage(later).candidates[0]!.type).toBe('TRANSFER');
+    const spent = page([{ ...transfer, type: 'EXPENSE', printedText }], 'BANK_STATEMENT');
+    expect(parsePage(spent).candidates[0]!.type).toBe('INCOME');
   });
 
   it.each([

@@ -64,9 +64,8 @@ export function matchCandidates(
 
   // Rows of different files that stand for one payment. A file adds at most one row to a payment, so
   // equal purchases in one file stay apart however many other files repeat them.
-  const payments = candidates.map((candidate, index) => ({
+  const payments = candidates.map((_candidate, index) => ({
     rows: [index],
-    files: new Set([candidate.file]),
     inLedger: matches[index] !== null,
   }));
   const twins = candidates.flatMap((candidate, later) =>
@@ -81,10 +80,15 @@ export function matchCandidates(
   for (const { earlier, later } of twins.sort((a, b) => a.apart - b.apart)) {
     const payment = payments[earlier]!;
     const same = payments[later]!;
-    if ((payment.inLedger && same.inLedger) || [...same.files].some((f) => payment.files.has(f)))
-      continue;
+    // Neighbours can agree while the ends of a chain are days apart, so every pair has to agree.
+    const agree = same.rows.every((a) =>
+      payment.rows.every(
+        (b) =>
+          candidates[a]!.file !== candidates[b]!.file && sameMoney(candidates[a]!, candidates[b]!),
+      ),
+    );
+    if (payment === same || !agree || (payment.inLedger && same.inLedger)) continue;
     for (const row of same.rows) payments[row] = payment;
-    for (const file of same.files) payment.files.add(file);
     payment.rows.push(...same.rows);
     payment.inLedger ||= same.inLedger;
   }

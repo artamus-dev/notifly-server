@@ -55,9 +55,11 @@ describe('dashboard import helpers', () => {
   it('builds an entry only when date and amount are complete', () => {
     const values = page.toValues(read);
     expect(page.toEntry({ values: { ...values, fee: '15.00' } })).toMatchObject({
-      amountMinor: 125005,
+      amountMinor: 126505,
       feeMinor: 0,
     });
+    const income = page.toEntry({ values: { ...values, type: 'INCOME', fee: '15.00' } });
+    expect(income).toMatchObject({ amountMinor: 125005, feeMinor: 0 });
     expect(page.toEntry({ values: { ...values, when: '' } })).toBeNull();
     expect(page.toEntry({ values: { ...values, amount: '0.00' } })).toBeNull();
   });

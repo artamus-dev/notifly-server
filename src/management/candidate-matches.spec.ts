@@ -57,6 +57,16 @@ describe('candidate matches', () => {
     expect(files(0, 0, 1, 2, 2, 2)).toEqual([null, null, 'UPLOAD', 'UPLOAD', 'UPLOAD', null]);
   });
 
+  it('never joins rows that disagree with each other, only with a row between them', () => {
+    expect(found([at(1), at(7, { file: 1 }), at(4, { file: 2 })])).toEqual([null, null, 'UPLOAD']);
+    const types = ['EXPENSE', 'TRANSFER', 'INCOME'];
+    expect(found(types.map((type, file) => at(10, { type, file })))).toEqual([
+      null,
+      'UPLOAD',
+      null,
+    ]);
+  });
+
   it('pairs the closest dates across files', () => {
     expect(found([at(10), at(12, { file: 1 }), at(10, { file: 1 })])).toEqual([
       null,

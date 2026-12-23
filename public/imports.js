@@ -39,7 +39,7 @@ function fixedFields({ read, values }) {
   if (!read) return [];
   const before = toValues(read);
   const when = (value) => (read.time ? value : value.slice(0, 10));
-  const fee = (row) => (row.type === 'TRANSFER' ? parseAmount(row.fee || '0') : 0);
+  const fee = (row) => (row.type === 'INCOME' ? 0 : parseAmount(row.fee || '0'));
   return Object.entries({
     date: when(before.when) !== when(values.when),
     title: before.title !== values.title.trim(),
@@ -53,10 +53,14 @@ function fixedFields({ read, values }) {
 }
 /** The transaction a row would add, or null while something is missing. */
 function toEntry({ values }) {
-  const amountMinor = parseAmount(values.amount);
-  const feeMinor = values.type === 'TRANSFER' ? parseAmount(values.fee || '0') : 0;
+  const amount = parseAmount(values.amount);
+  const fee = values.type === 'INCOME' ? 0 : parseAmount(values.fee || '0');
   const occurredAtMillis = new Date(values.when).getTime();
-  if (!amountMinor || feeMinor === null || Number.isNaN(occurredAtMillis)) return null;
+  if (!amount || fee === null || Number.isNaN(occurredAtMillis)) return null;
+  // Only transfers hold a separate fee in the ledger, so the fee of an expense is part of it.
+  const transfer = values.type === 'TRANSFER';
+  const amountMinor = transfer ? amount : amount + fee;
+  const feeMinor = transfer ? fee : 0;
   return {
     title: values.title.trim(),
     amountMinor,
@@ -137,6 +141,8 @@ async function pdfPages(blob, askPassword) {
   }
 }
 
+/** Whether saving uses the row. One typed by hand and then dropped says nothing about the model. */
+const counts = (row) => row.status === 'ADD' || (row.status === 'INVENTED' && Boolean(row.read));
 function newRow(file, page, read) {
   return {
     id: file.nextRow++,
@@ -322,19 +328,16 @@ async function saveImports(job) {
       source: file.source.trim(),
       kind: file.kind,
       format: file.format,
-      rows: file.rows
-        // A row typed by hand and then dropped says nothing about the model.
-        .filter((row) => row.status === 'ADD' || (row.status === 'INVENTED' && row.read))
-        .map((row) =>
-          row.status === 'INVENTED'
-            ? { row: row.id, outcome: 'INVENTED', fixed: [] }
-            : {
-                row: row.id,
-                outcome: row.read ? 'READ' : 'MISSED',
-                fixed: fixedFields(row),
-                entry: toEntry(row),
-              },
-        ),
+      rows: file.rows.filter(counts).map((row) =>
+        row.status === 'INVENTED'
+          ? { row: row.id, outcome: 'INVENTED', fixed: [] }
+          : {
+              row: row.id,
+              outcome: row.read ? 'READ' : 'MISSED',
+              fixed: fixedFields(row),
+              entry: toEntry(row),
+            },
+      ),
     }))
     .filter((file) => file.rows.length);
   const added = files.length
@@ -377,6 +380,7 @@ function rowView(job, row) {
   const title = input('title', { maxlength: 1000 });
   const amount = input('amount', amountProps);
   const fee = input('fee', amountProps);
+  const feeLabel = el('span');
   const category = input('category', { maxlength: 200 });
   const type = el(
     'select',
@@ -418,7 +422,7 @@ function rowView(job, row) {
       field('Title', title, 'title'),
       field('Amount (₱)', amount),
       field('Type', type),
-      field('Fee (₱)', fee),
+      el('label', { class: 'field' }, feeLabel, fee),
       field('Category', category),
       invented,
       note,
@@ -433,7 +437,8 @@ function rowView(job, row) {
     amount.setCustomValidity(
       add && parseAmount(amount.value) === 0 ? 'Enter an amount above zero.' : '',
     );
-    fee.disabled = values.type !== 'TRANSFER';
+    fee.disabled = values.type === 'INCOME';
+    feeLabel.textContent = values.type === 'EXPENSE' ? 'Fee, added (₱)' : 'Fee (₱)';
     invented.textContent =
       row.status === 'INVENTED' ? 'Undo' : row.read ? 'Not a transaction' : 'Remove';
     note.hidden = !row.match || row.status === 'INVENTED';
@@ -494,21 +499,24 @@ function fileView(job, file) {
         'div',
         { class: 'page-error' },
         el('p', {}, `Page ${index + 1} was not read. ${message}`),
-        action(
-          'Try again',
-          async () => {
-            job.retrying++;
-            job.update();
-            try {
-              await readPage(job, file, index);
-              if (state.imports === job) await refreshMatches(job);
-            } finally {
-              job.retrying--;
-              if (state.imports === job) drawImports();
-            }
-          },
-          'secondary',
-        ),
+        // Without the year from an earlier page, the model would guess it.
+        !file.period && file.failed.some((other) => other.index < index)
+          ? null
+          : action(
+              'Try again',
+              async () => {
+                job.retrying++;
+                job.update();
+                try {
+                  await readPage(job, file, index);
+                  if (state.imports === job) await refreshMatches(job);
+                } finally {
+                  job.retrying--;
+                  if (state.imports === job) drawImports();
+                }
+              },
+              'secondary',
+            ),
       ),
     ),
     file.pages.length
@@ -628,8 +636,7 @@ function reviewView(job) {
       ),
     );
     for (const file of job.files)
-      if (file.sourceInput)
-        file.sourceInput.required = file.rows.some((row) => row.status !== 'SKIP');
+      if (file.sourceInput) file.sourceInput.required = file.rows.some(counts);
   };
   job.update();
   return form;

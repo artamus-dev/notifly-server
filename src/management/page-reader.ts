@@ -144,7 +144,8 @@ function toCandidate(row: Record<string, unknown>, holder: string, kind: Documen
       /\btransfer\b/i.test(printed) &&
       !/\b(?:fee|charge|bills?)\b/i.test(printed)
     )
-      type = TransactionType.TRANSFER;
+      type =
+        direction?.toUpperCase() === 'FROM' ? TransactionType.INCOME : TransactionType.TRANSFER;
   } else if (
     kind === 'CARD_STATEMENT' &&
     type === TransactionType.EXPENSE &&
@@ -155,14 +156,15 @@ function toCandidate(row: Record<string, unknown>, holder: string, kind: Documen
   const fee = parsePesos(row.fee) ?? 0;
   // Only transfers hold a separate fee in the ledger, so a charge on a payment is part of it.
   const total = amount !== null && type === TransactionType.EXPENSE ? amount + fee : amount;
+  const feeMinor = type === TransactionType.TRANSFER ? fee : 0;
   const time = clean(row.time, 5);
   return {
     // Models tend to turn a bare month into its first day.
     date: MONTH_ONLY.test(clean(row.printedDate, 40)) ? '' : realDate(row.date),
     time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '',
     title,
-    amountMinor: total !== null && total + fee <= MAX_SAFE_INTEGER ? total : null,
-    feeMinor: type === TransactionType.TRANSFER ? fee : 0,
+    amountMinor: total !== null && total + feeMinor <= MAX_SAFE_INTEGER ? total : null,
+    feeMinor,
     type,
     category: clean(row.category, 200),
   };
