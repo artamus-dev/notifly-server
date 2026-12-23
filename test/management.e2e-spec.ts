@@ -474,6 +474,7 @@ describe('dashboard and managed ledger (e2e)', () => {
         row(1, { entry: undefined }),
         row(1, { entry: { ...transaction, note: '[TEST] private' } }),
         row(1, { fixed: ['notes'] }),
+        row(1, { entry: { ...transaction, currency: 'USD' } }),
       ];
       for (const invalid of bad)
         await sendImport('', { files: [file([row(0), invalid])] }).expect(400);
@@ -496,6 +497,22 @@ describe('dashboard and managed ledger (e2e)', () => {
         expect.objectContaining({ in: 'LEDGER', title: movement.title }),
         null,
       ]);
+    });
+
+    it('never matches a peso row to an entry in another currency', async () => {
+      const device = await primary();
+      const dollars = { ...transaction, id: 1, currency: 'USD' };
+      const change = { changeId: 1, transactionId: 1, operation: 'UPSERT', transaction: dollars };
+      await request(http)
+        .post('/api/v1/sync/changes')
+        .set(as(device))
+        .send({ changes: [change] })
+        .expect(200);
+      const { category: _category, ...movement } = transaction;
+      const candidate = { file: 0, ...movement };
+      const { body } = await sendImport('/matches', { candidates: [candidate] }).expect(200);
+      expect(body.matches).toEqual([null]);
+      await sendImport('/matches', { candidates: [{ ...candidate, currency: 'USD' }] }).expect(400);
     });
 
     it('reads a large page for the administrator only', async () => {

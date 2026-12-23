@@ -44,7 +44,9 @@ export class ImportsService {
   }
 
   matches(candidates: readonly MatchCandidate[]) {
-    return matchCandidates(candidates, this.management.ledger());
+    // Imports are in pesos, and equal minor units in another currency are not the same money.
+    const pesos = this.management.ledger().filter((entry) => entry.currency === 'PHP');
+    return matchCandidates(candidates, pesos);
   }
 
   /** Adds the reviewed entries and scores their files, all or nothing. */

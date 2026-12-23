@@ -20,7 +20,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Trim } from '../common/validation.js';
-import { SyncTransactionDto } from '../transactions/dto/sync-transaction.dto.js';
+import { PhpEntryDto } from '../transactions/dto/sync-transaction.dto.js';
 import { DOCUMENT_KINDS, type DocumentKind } from './page-reader.js';
 
 const MAX_IMAGE_CHARS = 5_000_000;
@@ -58,9 +58,7 @@ export class ReadPageDto {
   holder?: string;
 }
 
-class ImportEntryDto extends OmitType(SyncTransactionDto, ['id'] as const) {}
-
-export class MatchCandidateDto extends OmitType(SyncTransactionDto, ['id', 'category'] as const) {
+export class MatchCandidateDto extends OmitType(PhpEntryDto, ['category'] as const) {
   /** Position of the uploaded file. Rows of one file never match each other. */
   @IsInt()
   @Min(0)
@@ -97,8 +95,8 @@ export class ImportRowDto {
   @ValidateIf((row: ImportRowDto) => row.outcome !== 'INVENTED' || row.entry !== undefined)
   @IsDefined()
   @ValidateNested()
-  @Type(() => ImportEntryDto)
-  entry?: ImportEntryDto;
+  @Type(() => PhpEntryDto)
+  entry?: PhpEntryDto;
 }
 
 export class ImportFileDto {

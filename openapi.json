@@ -4776,14 +4776,6 @@
             "example": "Jollibee",
             "maxLength": 1000
           },
-          "currency": {
-            "type": "string",
-            "description": "ISO 4217 code. Only PHP syncs today.",
-            "example": "PHP",
-            "enum": [
-              "PHP"
-            ]
-          },
           "type": {
             "enum": [
               "INCOME",
@@ -4791,6 +4783,14 @@
               "TRANSFER"
             ],
             "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Only PHP is accepted here.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
           },
           "file": {
             "type": "number",
@@ -4803,8 +4803,8 @@
           "amountMinor",
           "occurredAtMillis",
           "title",
-          "currency",
           "type",
+          "currency",
           "file"
         ]
       },
@@ -4823,7 +4823,7 @@
           "candidates"
         ]
       },
-      "ImportEntryDto": {
+      "PhpEntryDto": {
         "type": "object",
         "properties": {
           "amountMinor": {
@@ -4855,14 +4855,6 @@
             "example": "Jollibee",
             "maxLength": 1000
           },
-          "currency": {
-            "type": "string",
-            "description": "ISO 4217 code. Only PHP syncs today.",
-            "example": "PHP",
-            "enum": [
-              "PHP"
-            ]
-          },
           "type": {
             "enum": [
               "INCOME",
@@ -4876,15 +4868,23 @@
             "description": "Category name as shown in the app.",
             "example": "Food",
             "maxLength": 200
+          },
+          "currency": {
+            "type": "string",
+            "description": "Only PHP is accepted here.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
           }
         },
         "required": [
           "amountMinor",
           "occurredAtMillis",
           "title",
-          "currency",
           "type",
-          "category"
+          "category",
+          "currency"
         ]
       },
       "ImportRowDto": {
@@ -4925,7 +4925,7 @@
             "description": "What to add to the ledger. Required unless the row was invented.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/ImportEntryDto"
+                "$ref": "#/components/schemas/PhpEntryDto"
               }
             ]
           }
