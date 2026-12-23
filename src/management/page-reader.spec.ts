@@ -190,4 +190,14 @@ describe('page reader', () => {
       type: 'TRANSFER',
     });
   });
+
+  it('keeps a card payment out of income even when the model calls it something else', () => {
+    for (const [title, type] of [
+      ['[TEST] PAYMENT - THANK YOU', 'TRANSFER'],
+      ['[TEST] PAYMENT REVERSAL', 'INCOME'],
+    ]) {
+      const line = { date: '2026-12-01', title, amount: '-5,000.00', type: 'EXPENSE' };
+      expect(parsePage(page([line], 'CARD_STATEMENT')).candidates[0]!.type).toBe(type);
+    }
+  });
 });

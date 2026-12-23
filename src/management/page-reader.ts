@@ -148,12 +148,13 @@ function toCandidate(row: Record<string, unknown>, holder: string, kind: Documen
     )
       type =
         direction?.toUpperCase() === 'FROM' ? TransactionType.INCOME : TransactionType.TRANSFER;
-  } else if (
-    kind === 'CARD_STATEMENT' &&
-    type === TransactionType.EXPENSE &&
-    /^[^\d]*[-−]/.test(clean(row.amount, 40))
-  )
-    type = TransactionType.INCOME;
+  } else if (kind === 'CARD_STATEMENT' && /^[^\d]*[-−]/.test(clean(row.amount, 40))) {
+    // A credit on a card is money back, unless it is the holder paying the card off.
+    const line = `${title} ${clean(row.printedText, 1000)}`;
+    if (/\bpayment\b/i.test(line) && !/\b(?:refund|reversal)\b/i.test(line))
+      type = TransactionType.TRANSFER;
+    else if (type === TransactionType.EXPENSE) type = TransactionType.INCOME;
+  }
   const amount = parsePesos(row.amount) || null;
   const fee = parsePesos(row.fee) ?? 0;
   // Only transfers hold a separate fee in the ledger, so a charge on a payment is part of it.
