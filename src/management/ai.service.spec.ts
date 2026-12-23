@@ -122,6 +122,20 @@ describe('AI provider boundary', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('names the recipient when a local address forwards to a cloud model', async () => {
+    vi.stubGlobal('fetch', answer({ choices: [{ message: { content: '[TEST] ok' } }] }));
+    useOpenAi('http://127.0.0.1:11434/v1/');
+    for (const model of ['gpt-oss:120b-cloud', 'glm-5.3:cloud']) {
+      vi.stubEnv('NOTIFLY_AI_MODEL', model);
+      expect(new AiService().config()).toMatchObject({
+        enabled: true,
+        local: false,
+        host: 'Ollama Cloud',
+      });
+    }
+    await expect(new AiService().chat('[TEST]', calculateInsights([]))).resolves.toBeTruthy();
+  });
+
   it('sends the reasoning setting only when configured', async () => {
     const fetchMock = answer({ choices: [{ message: { content: '[TEST] ok' } }] });
     vi.stubGlobal('fetch', fetchMock);

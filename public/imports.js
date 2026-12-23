@@ -39,7 +39,7 @@ function fixedFields({ read, values }) {
   if (!read) return [];
   const before = toValues(read);
   const when = (value) => (read.time ? value : value.slice(0, 10));
-  const fee = (row) => (row.type === 'TRANSFER' ? parseAmount(row.fee) : 0);
+  const fee = (row) => (row.type === 'TRANSFER' ? parseAmount(row.fee || '0') : 0);
   return Object.entries({
     date: when(before.when) !== when(values.when),
     title: before.title !== values.title.trim(),
@@ -77,6 +77,12 @@ function toCanvas(width, height, scale) {
   context.fillRect(0, 0, canvas.width, canvas.height);
   return { canvas, context };
 }
+/** Pages are kept as compressed images: one canvas takes 12 MB, and an upload can hold hundreds. */
+function toImage(canvas) {
+  const image = canvas.toDataURL('image/jpeg', 0.88);
+  canvas.width = 0;
+  return image;
+}
 async function imagePages(blob) {
   const image = await createImageBitmap(blob).catch(() => {
     throw new Error('This image could not be opened. Use a PNG, JPEG or WebP file.');
@@ -86,7 +92,7 @@ async function imagePages(blob) {
   const { canvas, context } = toCanvas(image.width, image.height, scale);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  return [canvas];
+  return [toImage(canvas)];
 }
 async function pdfPages(blob, askPassword) {
   const pdfjs = await import(`${PDFJS}build/pdf.min.mjs`);
@@ -118,7 +124,7 @@ async function pdfPages(blob, askPassword) {
       const scale = Math.sqrt(MAX_PIXELS / (size.width * size.height));
       const { canvas } = toCanvas(size.width, size.height, scale);
       await page.render({ canvas, viewport: page.getViewport({ scale }) }).promise;
-      pages.push(canvas);
+      pages.push(toImage(canvas));
     }
     return pages;
   } catch (error) {
@@ -164,18 +170,18 @@ async function readPage(job, file, index) {
       method: 'POST',
       background: true,
       body: {
-        image: file.pages[index].toDataURL('image/jpeg', 0.88),
+        image: file.pages[index],
         today,
         source: file.source,
         period: file.period,
         holder: file.holder,
+        kind: file.kind.endsWith('STATEMENT') ? file.kind : undefined,
       },
     });
     if (state.imports !== job) return;
-    if (!file.source) {
-      file.source = result.source;
-      file.kind = result.kind;
-    }
+    file.source ||= result.source;
+    // A cover page says little about the pages after it.
+    if (file.kind === 'OTHER') file.kind = result.kind;
     file.period ||= result.period;
     file.holder ||= result.holder;
     file.rows.push(...result.candidates.map((candidate) => newRow(file, index, candidate)));
@@ -185,7 +191,16 @@ async function readPage(job, file, index) {
   }
 }
 async function readFiles(blobs) {
-  const job = { files: [], reading: true, progress: 'Opening files…', password: null };
+  const job = {
+    files: [],
+    reading: true,
+    progress: 'Opening files…',
+    password: null,
+    saving: false,
+    /** Failed pages being read again. Saving waits for them. */
+    retrying: 0,
+    matchRun: 0,
+  };
   state.imports = job;
   const active = () => state.imports === job;
   for (const [position, blob] of blobs.entries()) {
@@ -246,8 +261,9 @@ async function readFiles(blobs) {
   if (active()) drawImports();
 }
 
-/** Looks for duplicates again. Returns whether a row still set to be added gained a match. */
+/** Looks for duplicates again. Returns whether that changed what a person has to check. */
 async function refreshMatches(job) {
+  const run = ++job.matchRun;
   const rows = job.files.flatMap((file) =>
     file.rows
       // A row dropped by hand explains nothing, unless it stands for a ledger entry.
@@ -270,17 +286,19 @@ async function refreshMatches(job) {
       })),
     },
   });
-  let found = false;
+  // A newer request holds the current values.
+  if (run !== job.matchRun) return false;
+  let changed = false;
   rows.forEach(({ row }, index) => {
-    const before = row.match;
+    const { match: before, status } = row;
     row.match = matches[index];
-    if (row.match && !before && row.status === 'ADD') found = true;
     if (!row.decided && Boolean(row.match) !== Boolean(before))
       row.status = row.match ? 'SKIP' : 'ADD';
+    if (row.status !== status || (row.match && !before && status === 'ADD')) changed = true;
     row.update?.();
   });
   job.update?.();
-  return found;
+  return changed;
 }
 let matchTimer;
 function matchSoon(job) {
@@ -291,8 +309,11 @@ function matchSoon(job) {
 }
 
 async function saveImports(job) {
-  if (await refreshMatches(job)) {
-    notice('New possible duplicates were found. Check them, then add again.', true);
+  clearTimeout(matchTimer);
+  const changed = await refreshMatches(job);
+  if (state.imports !== job) return;
+  if (changed) {
+    notice('The duplicate check changed some rows. Check them, then add again.', true);
     return;
   }
   const files = job.files
@@ -447,7 +468,7 @@ function fileView(job, file) {
   const pages = el(
     'div',
     { class: 'pages', tabindex: 0, role: 'group', 'aria-label': `Pages of ${file.name}` },
-    file.pages,
+    file.pages.map((src, index) => el('img', { src, alt: `Page ${index + 1}` })),
   );
   const zoom = el(
     'button',
@@ -476,10 +497,15 @@ function fileView(job, file) {
         action(
           'Try again',
           async () => {
-            await readPage(job, file, index);
-            if (state.imports !== job) return;
-            await refreshMatches(job);
-            drawImports();
+            job.retrying++;
+            job.update();
+            try {
+              await readPage(job, file, index);
+              if (state.imports === job) await refreshMatches(job);
+            } finally {
+              job.retrying--;
+              if (state.imports === job) drawImports();
+            }
           },
           'secondary',
         ),
@@ -557,23 +583,38 @@ function reviewView(job) {
     'form',
     {
       class: 'import-form',
+      // Checked below instead: a row that will not be added may hold anything.
+      noValidate: true,
       onsubmit: async (event) => {
         event.preventDefault();
-        submit.disabled = true;
+        const wrong = [...form.elements].find(
+          (control) => !control.closest('.skipped') && !control.checkValidity(),
+        );
+        if (wrong) {
+          wrong.reportValidity();
+          return;
+        }
+        // Nothing may change between the duplicate check and the save, Discard included.
+        job.saving = true;
+        form.inert = true;
         try {
           notice('');
           await saveImports(job);
         } catch (error) {
           notice(error.message, true);
         } finally {
-          submit.disabled = false;
+          job.saving = false;
+          job.form.inert = false;
         }
       },
     },
     job.files.map((file) => fileView(job, file)),
     el('div', { class: 'form-footer' }, submit, discard),
   );
+  job.form = form;
+  form.inert = job.saving;
   job.update = () => {
+    submit.disabled = job.retrying > 0;
     const rows = job.files.flatMap((file) => file.rows);
     const count = rows.filter((row) => row.status === 'ADD').length;
     const duplicates = rows.filter((row) => row.match && row.status === 'SKIP').length;

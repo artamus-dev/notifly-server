@@ -534,7 +534,7 @@ describe('dashboard and managed ledger (e2e)', () => {
       };
       const fetchMock = vi
         .fn<typeof fetch>()
-        .mockResolvedValue(
+        .mockImplementation(async () =>
           Response.json({ choices: [{ message: { content: JSON.stringify(page) } }] }),
         );
       vi.stubGlobal('fetch', fetchMock);
@@ -546,9 +546,12 @@ describe('dashboard and managed ledger (e2e)', () => {
       await request(http).post('/api/v2/admin/imports/read').send(body).expect(401);
       const read = await sendImport('/read', body).expect(200);
       expect(read.body.candidates[0]).toMatchObject({ amountMinor: 9600, date: '2026-11-14' });
+      const later = await sendImport('/read?page=2', { ...body, kind: 'CARD_STATEMENT' });
+      expect(later.body.kind).toBe('CARD_STATEMENT');
+      await sendImport('/read', { ...body, kind: 'OTHER' }).expect(400);
       await sendImport('/read', { ...body, image: 'https://example.invalid/a.jpg' }).expect(400);
       await sendImport('/matches', { candidates: [], padding: image }).expect(413);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('serves the PDF reader but nothing else from its package', async () => {

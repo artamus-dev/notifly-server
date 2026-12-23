@@ -40,7 +40,7 @@ export class ImportsService {
       page.image,
       PAGE_SCHEMA,
     );
-    return parsePage(answer, page.holder);
+    return parsePage(answer, page.holder, page.kind);
   }
 
   matches(candidates: readonly MatchCandidate[]) {

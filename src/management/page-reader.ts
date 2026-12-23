@@ -88,9 +88,11 @@ export function parsePesos(printed: unknown): number | null {
   return minor <= BigInt(MAX_SAFE_INTEGER) ? Number(minor) : null;
 }
 
-/** Some models wrap copied text in Markdown code marks. */
+/** Some models wrap copied text in Markdown code marks, or keep the line breaks of a cell. */
 const clean = (value: unknown, max: number) =>
-  typeof value === 'string' ? value.replaceAll('`', '').trim().slice(0, max) : '';
+  typeof value === 'string'
+    ? value.replaceAll('`', '').replace(/\s+/g, ' ').trim().slice(0, max)
+    : '';
 
 function realDate(value: unknown): string {
   const date = clean(value, 10);
@@ -168,9 +170,9 @@ function toCandidate(row: Record<string, unknown>, holder: string, kind: Documen
 
 /**
  * Turns the model's untrusted answer into candidates, or fails instead of guessing.
- * `knownHolder` was read from an earlier page of the same document.
+ * `knownHolder` and `knownKind` were read from an earlier page of the same document.
  */
-export function parsePage(answer: string, knownHolder = ''): PageReading {
+export function parsePage(answer: string, knownHolder = '', knownKind?: DocumentKind): PageReading {
   let page: Record<string, unknown>;
   try {
     // Some providers wrap JSON in a code fence even when a schema is requested.
@@ -186,7 +188,7 @@ export function parsePage(answer: string, knownHolder = ''): PageReading {
   )
     throw new BadGatewayException('The model did not return a readable result for this page.');
   const holder = clean(page.holder, 100);
-  const kind = DOCUMENT_KINDS.find((known) => known === page.kind) ?? 'OTHER';
+  const kind = knownKind ?? DOCUMENT_KINDS.find((known) => known === page.kind) ?? 'OTHER';
   return {
     source: clean(page.source, 60),
     kind,

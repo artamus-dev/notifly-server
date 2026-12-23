@@ -56,6 +56,11 @@ export class ReadPageDto {
   @IsString()
   @MaxLength(100)
   holder?: string;
+
+  /** A later page often shows only the table, which does not tell the two statements apart. */
+  @IsOptional()
+  @IsIn(['BANK_STATEMENT', 'CARD_STATEMENT'])
+  kind?: 'BANK_STATEMENT' | 'CARD_STATEMENT';
 }
 
 export class MatchCandidateDto extends OmitType(PhpEntryDto, ['category'] as const) {

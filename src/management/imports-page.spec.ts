@@ -48,6 +48,7 @@ describe('dashboard import helpers', () => {
     expect(fixed({ when: '2026-11-15T12:00', category: 'Bills' })).toEqual(['date', 'category']);
     expect(fixed({ when: '2026-11-14T18:05' }, { ...read, time: '19:42' })).toEqual(['date']);
     expect(fixed({ type: 'TRANSFER', fee: '15.00' })).toEqual(['fee', 'type']);
+    expect(fixed({ fee: '' }, { ...read, type: 'TRANSFER' })).toEqual([]);
     expect(fixed({ amount: '5' }, { ...read, amountMinor: null })).toEqual(['amount']);
   });
 

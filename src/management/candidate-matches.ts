@@ -62,23 +62,35 @@ export function matchCandidates(
     used.add(entry);
   }
 
-  const taken = new Set<string>();
-  candidates.forEach((candidate, index) => {
-    if (matches[index]) return;
-    let twin = -1;
-    for (let other = 0; other < index; other++) {
-      const earlier = candidates[other]!;
-      if (
-        earlier.file !== candidate.file &&
-        sameMoney(candidate, earlier) &&
-        !taken.has(`${candidate.file}:${other}`) &&
-        (twin < 0 || distance(candidate, earlier) < distance(candidate, candidates[twin]!))
-      )
-        twin = other;
-    }
-    if (twin < 0) return;
-    taken.add(`${candidate.file}:${twin}`);
-    matches[index] = describe(candidates[twin]!, 'UPLOAD');
+  // Rows of different files that stand for one payment. A file adds at most one row to a payment, so
+  // equal purchases in one file stay apart however many other files repeat them.
+  const payments = candidates.map((candidate, index) => ({
+    rows: [index],
+    files: new Set([candidate.file]),
+    inLedger: matches[index] !== null,
+  }));
+  const twins = candidates.flatMap((candidate, later) =>
+    candidates
+      .slice(0, later)
+      .flatMap((other, earlier) =>
+        other.file !== candidate.file && sameMoney(candidate, other)
+          ? [{ earlier, later, apart: distance(candidate, other) }]
+          : [],
+      ),
+  );
+  for (const { earlier, later } of twins.sort((a, b) => a.apart - b.apart)) {
+    const payment = payments[earlier]!;
+    const same = payments[later]!;
+    if ((payment.inLedger && same.inLedger) || [...same.files].some((f) => payment.files.has(f)))
+      continue;
+    for (const row of same.rows) payments[row] = payment;
+    for (const file of same.files) payment.files.add(file);
+    payment.rows.push(...same.rows);
+    payment.inLedger ||= same.inLedger;
+  }
+  return matches.map((match, index) => {
+    const { rows } = payments[index]!;
+    const kept = rows.find((row) => matches[row]) ?? Math.min(...rows);
+    return match ?? (kept === index ? null : describe(candidates[kept]!, 'UPLOAD'));
   });
-  return matches;
 }

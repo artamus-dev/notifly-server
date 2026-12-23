@@ -12,6 +12,7 @@ const at = (day: number, extra: Partial<MatchCandidate> = {}): MatchCandidate =>
 });
 const found = (candidates: MatchCandidate[], ledger: MatchCandidate[] = []) =>
   matchCandidates(candidates, ledger).map((match) => match?.in ?? null);
+const files = (...numbers: number[]) => found(numbers.map((file) => at(10, { file })));
 
 describe('candidate matches', () => {
   it('matches the same amount within three days, whatever the time of day', () => {
@@ -48,5 +49,19 @@ describe('candidate matches', () => {
       null,
     ]);
     expect(found([at(10), at(10, { file: 1 })], [at(10)])).toEqual(['LEDGER', 'UPLOAD']);
+  });
+
+  it('counts a payment once however many files repeat it', () => {
+    expect(files(0, 1, 2)).toEqual([null, 'UPLOAD', 'UPLOAD']);
+    expect(files(0, 1, 2, 2, 2)).toEqual([null, 'UPLOAD', 'UPLOAD', null, null]);
+    expect(files(0, 0, 1, 2, 2, 2)).toEqual([null, null, 'UPLOAD', 'UPLOAD', 'UPLOAD', null]);
+  });
+
+  it('pairs the closest dates across files', () => {
+    expect(found([at(10), at(12, { file: 1 }), at(10, { file: 1 })])).toEqual([
+      null,
+      null,
+      'UPLOAD',
+    ]);
   });
 });

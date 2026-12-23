@@ -31,7 +31,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   app.use('/dashboard', (_req: unknown, res: import('express').Response, next: () => void) => {
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     );
     res.setHeader('Cache-Control', 'no-store');
     next();
@@ -56,7 +56,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   app.useBodyParser('json', {
     limit: '6mb',
     type: (req) =>
-      (req as import('express').Request).originalUrl === `/${API_PREFIX}/v2/admin/imports/read`,
+      (req as import('express').Request).path === `/${API_PREFIX}/v2/admin/imports/read`,
   });
   app.useBodyParser('json', { limit: '1mb' });
   app.setGlobalPrefix(API_PREFIX);

@@ -23,6 +23,7 @@ import { ServerIdentityService } from '../server/server-identity.service.js';
 import { displayFingerprint, readFingerprint } from '../server/tls.js';
 import { AdminGuard } from './admin.guard.js';
 import { AiService } from './ai.service.js';
+import { InsightsDto } from './insights.dto.js';
 import { calculateInsights } from './insights.js';
 import {
   ApproveDeviceDto,
@@ -32,7 +33,6 @@ import {
   NameDto,
 } from './management.dto.js';
 import { ManagementService } from './management.service.js';
-import { MonthlyInsightsDto } from './monthly-insights.dto.js';
 
 @ApiTags('administration')
 @ApiBearerAuth('admin')
@@ -106,10 +106,10 @@ export class ManagementController {
 
   @Get('insights')
   @ApiOkResponse({
-    type: MonthlyInsightsDto,
+    type: InsightsDto,
     description: 'Period aggregates including monthly category comparisons.',
   })
-  insights(@Query() query: InsightsQueryDto) {
+  insights(@Query() query: InsightsQueryDto): InsightsDto {
     return calculateInsights(
       this.management.ledger(),
       query.period,

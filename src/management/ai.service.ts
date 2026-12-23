@@ -5,6 +5,9 @@ import type { ChatTurnDto } from './management.dto.js';
 /** `host.docker.internal` is this computer as seen from inside a Docker Desktop container. */
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', 'host.docker.internal'];
 
+/** Ollama forwards models such as `gpt-oss:120b-cloud` to its own cloud, even at a local address. */
+const CLOUD_MODEL = /[:-]cloud$/i;
+
 // A local model that always reasons took 14,000 tokens and two minutes for one report.
 const MAX_TOKENS = 16_384;
 const TIMEOUT_MILLIS = 280_000;
@@ -26,16 +29,19 @@ export class AiService {
     const provider = process.env.NOTIFLY_AI_PROVIDER ?? 'openai';
     const model = process.env.NOTIFLY_AI_MODEL ?? '';
     const base = this.baseUrl(provider);
-    const local = Boolean(base && LOCAL_HOSTS.includes(base.hostname));
-    const enabled = Boolean(model && (process.env.NOTIFLY_AI_API_KEY || local));
+    const localEndpoint = Boolean(base && LOCAL_HOSTS.includes(base.hostname));
+    const local = localEndpoint && !CLOUD_MODEL.test(model);
+    const enabled = Boolean(model && (process.env.NOTIFLY_AI_API_KEY || localEndpoint));
     return {
       provider,
       model,
       enabled,
       /** The model runs on the server's own computer, so nothing sent to it leaves that computer. */
       local,
+      /** The address is this computer, so plain HTTP is safe. The model may still run elsewhere. */
+      localEndpoint,
       /** Who receives the data. `openai` only names the API format. */
-      host: base?.hostname ?? '',
+      host: localEndpoint && !local ? 'Ollama Cloud' : (base?.hostname ?? ''),
       imports: enabled && provider === 'openai',
       shares:
         'Period aggregates and your question only. Transaction titles and individual entries are excluded.',
@@ -100,7 +106,10 @@ export class AiService {
       throw new ServiceUnavailableException(
         'AI base URLs cannot contain credentials, queries or fragments.',
       );
-    if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && config.local)) {
+    if (
+      endpoint.protocol !== 'https:' &&
+      !(endpoint.protocol === 'http:' && config.localEndpoint)
+    ) {
       throw new ServiceUnavailableException(
         'AI endpoints require HTTPS, except for a model on the server’s own computer.',
       );

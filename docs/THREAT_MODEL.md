@@ -126,14 +126,16 @@ in SQLite. Downloaded reports may contain personal information and need private 
 
 File imports send whole page images to the configured model. A statement shows names, account
 numbers and balances, so the dashboard names the recipient first and requires consent when the model
-is remote. The browser opens PDFs and keeps their passwords; the server receives one JPEG per page,
+is remote. Ollama forwards models named `…cloud` from a local address to its own service, so those count as
+remote. A renamed copy of such a model cannot be recognized. The browser opens PDFs and keeps their passwords; the server receives one JPEG per page,
 passes it on, and neither stores nor logs it or the text read from it. Only what the administrator
 adds in review reaches the ledger, through the same validation as manual entries. The accuracy
 records hold a document type, a model name and counts.
 
 A document can contain text aimed at the model. The model has no tools, its answer is parsed against
 fixed limits, and every row waits for review, so the worst case is a wrong row that a person
-approves. PDF.js runs under the dashboard's self-only content security policy, without WebAssembly.
+approves. PDF.js runs under the dashboard's self-only content security policy, without WebAssembly. The one addition is
+`data:` images, which show the pages in review and cannot reach the network.
 
 The read route accepts bodies up to 6 MB instead of 1 MB. As on every route, the body is parsed
 before the administrator token is checked, so an allowed LAN peer can make the server parse that

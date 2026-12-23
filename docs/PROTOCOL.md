@@ -288,15 +288,15 @@ webhook payloads or provider signatures.
 ### File imports
 
 `read` takes `{ "image": "data:image/jpeg;base64,…", "today": "2026-12-22" }` (body up to 6 MB) and
-optionally the `source`, `period` and `holder` read from an earlier page. The reply repeats those three
-and adds the `kind`: `RECEIPT`, `BANK_STATEMENT`, `CARD_STATEMENT` or `OTHER`. Each candidate has `date`, `time`,
+optionally the `source`, `period` and `holder` read from an earlier page, and its `kind` when that is a
+statement. The reply repeats the first three and adds the `kind`: `RECEIPT`, `BANK_STATEMENT`, `CARD_STATEMENT` or `OTHER`. Each candidate has `date`, `time`,
 `title`, `amountMinor`, `feeMinor`, `type` and `category`. Whatever the page does not settle is an
 empty string, or `null` for the amount. A cut-off or unreadable answer is a 502, never a partial page.
 
 `matches` takes `{ "candidates": [{ "file": 0, "title": …, "amountMinor": …, "currency": "PHP",
 "type": …, "occurredAtMillis": … }] }`. A match has the same amount within 3.5 days (three days, plus
 half a day for rows without a time), with or without the `feeMinor` of either side, and an agreeing type; a transfer agrees with any type. Each
-ledger entry matches one candidate at most. Entries in other currencies never match. `in` is `LEDGER`, or `UPLOAD` for a row in another `file`.
+ledger entry matches one candidate at most, and rows of several files that show one payment count as one. Entries in other currencies never match. `in` is `LEDGER`, or `UPLOAD` for a row in another `file`.
 
 Saving takes `{ "files": [{ "id": "<UUID v4>", "source": "GCash", "kind": "RECEIPT",
 "format": "IMAGE", "rows": […] }] }`. Each row has a `row` number that is stable within its file, an

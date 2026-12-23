@@ -1023,7 +1023,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MonthlyInsightsDto"
+                  "$ref": "#/components/schemas/InsightsDto"
                 }
               }
             }
@@ -4559,6 +4559,83 @@
         "type": "object",
         "properties": {}
       },
+      "OtherCurrencyDto": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "count"
+        ]
+      },
+      "PreviousPeriodDto": {
+        "type": "object",
+        "properties": {
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "incomeMinor",
+          "spendingMinor",
+          "from",
+          "to"
+        ]
+      },
+      "CategoryTotalDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "category"
+        ]
+      },
+      "DailyInsightDto": {
+        "type": "object",
+        "properties": {
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spendingMinor",
+          "incomeMinor",
+          "date"
+        ]
+      },
       "MonthlyCategoryDto": {
         "type": "object",
         "properties": {
@@ -4635,18 +4712,162 @@
           "categories"
         ]
       },
-      "MonthlyInsightsDto": {
+      "LargestExpenseDto": {
         "type": "object",
         "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "title",
+          "date"
+        ]
+      },
+      "FrequentExpenseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "title",
+          "count"
+        ]
+      },
+      "InsightsDto": {
+        "type": "object",
+        "properties": {
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "netMinor": {
+            "type": "integer",
+            "description": "Negative when spending exceeds income.",
+            "format": "int64"
+          },
+          "averageDailyMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transferFeesMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "busiestWeekday": {
+            "type": "string",
+            "nullable": true
+          },
+          "period": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "otherCurrencies": {
+            "description": "Entries of the period that the peso totals leave out.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherCurrencyDto"
+            }
+          },
+          "days": {
+            "type": "number"
+          },
+          "noSpendDays": {
+            "type": "number"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PreviousPeriodDto"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotalDto"
+            }
+          },
+          "incomeCategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotalDto"
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyInsightDto"
+            }
+          },
           "monthly": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MonthlyInsightDto"
             }
+          },
+          "largestExpenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LargestExpenseDto"
+            }
+          },
+          "frequentExpense": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FrequentExpenseDto"
+              }
+            ]
           }
         },
         "required": [
-          "monthly"
+          "incomeMinor",
+          "spendingMinor",
+          "netMinor",
+          "averageDailyMinor",
+          "transferFeesMinor",
+          "busiestWeekday",
+          "period",
+          "timeZone",
+          "from",
+          "to",
+          "currency",
+          "otherCurrencies",
+          "days",
+          "noSpendDays",
+          "previous",
+          "categories",
+          "incomeCategories",
+          "daily",
+          "monthly",
+          "largestExpenses",
+          "frequentExpense"
         ]
       },
       "ChatTurnDto": {
@@ -4737,6 +4958,14 @@
           "holder": {
             "type": "string",
             "maxLength": 100
+          },
+          "kind": {
+            "type": "string",
+            "description": "A later page often shows only the table, which does not tell the two statements apart.",
+            "enum": [
+              "BANK_STATEMENT",
+              "CARD_STATEMENT"
+            ]
           }
         },
         "required": [

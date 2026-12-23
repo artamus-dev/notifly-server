@@ -103,6 +103,17 @@ describe('page reader', () => {
     expect(parsePage(answer).candidates[0]!.type).toBe('INCOME');
   });
 
+  it('applies the statement rules across line breaks and to pages that hide their kind', () => {
+    const transfer = { ...row, fee: '', type: 'TRANSFER', title: 'Fund Transfer' };
+    const printedText = 'Fund Transfer 222\nFROM: [TEST] MARIA';
+    const later = page([{ ...transfer, printedText }], 'OTHER');
+    expect(parsePage(later, '', 'BANK_STATEMENT')).toMatchObject({
+      kind: 'BANK_STATEMENT',
+      candidates: [{ type: 'INCOME', title: '[TEST] MARIA' }],
+    });
+    expect(parsePage(later).candidates[0]!.type).toBe('TRANSFER');
+  });
+
   it.each([
     ['Fund Transfer 222 FROM:[TEST] MARIA', 'TRANSFER', 'INCOME'],
     ['Purchase FROM: [TEST] Shop', 'EXPENSE', 'EXPENSE'],
