@@ -47,7 +47,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   });
   // PDF.js draws PDF pages in the browser; the page image is all the server ever receives.
   const pdfjs = new URL('.', import.meta.resolve('pdfjs-dist/package.json'));
-  for (const folder of ['build', 'cmaps', 'standard_fonts', 'wasm'])
+  for (const folder of ['legacy/build', 'cmaps', 'standard_fonts', 'wasm'])
     app.useStaticAssets(fileURLToPath(new URL(folder, pdfjs)), {
       prefix: `/dashboard/pdfjs/${folder}/`,
       index: false,

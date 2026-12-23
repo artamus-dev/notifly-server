@@ -99,9 +99,10 @@ async function imagePages(blob) {
   return [toImage(canvas)];
 }
 async function pdfPages(blob, askPassword) {
-  const pdfjs = await import(`${PDFJS}build/pdf.min.mjs`);
+  // The legacy build brings its own polyfills; the modern one fails on browsers a year old.
+  const pdfjs = await import(`${PDFJS}legacy/build/pdf.min.mjs`);
   const base = new URL(PDFJS, document.baseURI);
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('build/pdf.worker.min.mjs', base).href;
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('legacy/build/pdf.worker.min.mjs', base).href;
   const task = pdfjs.getDocument({
     data: await blob.arrayBuffer(),
     cMapUrl: new URL('cmaps/', base).href,
@@ -401,7 +402,11 @@ function rowView(job, row) {
       type: 'button',
       class: 'quiet',
       onclick: () => {
-        row.status = row.status === 'INVENTED' ? 'SKIP' : 'INVENTED';
+        if (row.status === 'INVENTED') row.status = row.before;
+        else {
+          row.before = row.status;
+          row.status = 'INVENTED';
+        }
         row.decided = true;
         row.update();
         job.update();
@@ -500,7 +505,7 @@ function fileView(job, file) {
         { class: 'page-error' },
         el('p', {}, `Page ${index + 1} was not read. ${message}`),
         // Without the year from an earlier page, the model would guess it.
-        !file.period && file.failed.some((other) => other.index < index)
+        job.retrying || (!file.period && file.failed.some((other) => other.index < index))
           ? null
           : action(
               'Try again',
@@ -769,12 +774,14 @@ function drawImports() {
   state.importSection.replaceChildren(...parts);
 }
 globalThis.importPanel = (config) => {
+  // A new recipient needs a new notice and consent.
+  const sameModel = JSON.stringify(config) === JSON.stringify(importConfig);
   importConfig = config;
   // A chat answer redraws the page. Chosen files and a typed password live only in their inputs.
   const typing = state.imports
     ? state.importSection?.querySelector('input[type=password]')
     : state.importSection?.querySelector('#import-files')?.files.length;
-  if (typing) return state.importSection;
+  if (typing && sameModel) return state.importSection;
   state.importSection = el('section', { class: 'imports' });
   queueMicrotask(drawImports);
   return state.importSection;

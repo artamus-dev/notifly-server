@@ -24,8 +24,9 @@ RUN npm run build \
  && npm prune --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund \
  && find node_modules/better-sqlite3/prebuilds -type f ! -name "linuxmusl-$(node -p process.arch).node" -delete \
  && rm -rf node_modules/better-sqlite3/deps node_modules/better-sqlite3/src \
-    node_modules/pdfjs-dist/legacy node_modules/pdfjs-dist/web node_modules/pdfjs-dist/types \
-    node_modules/pdfjs-dist/image_decoders node_modules/pdfjs-dist/build/*.map
+    node_modules/pdfjs-dist/build node_modules/pdfjs-dist/web node_modules/pdfjs-dist/types \
+    node_modules/pdfjs-dist/image_decoders node_modules/pdfjs-dist/legacy/web \
+    node_modules/pdfjs-dist/legacy/image_decoders node_modules/pdfjs-dist/legacy/build/*.map
 
 FROM base AS runtime
 ARG VERSION=dev

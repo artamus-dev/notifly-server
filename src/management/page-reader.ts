@@ -67,7 +67,7 @@ export const PAGE_INSTRUCTIONS = `You read one page of a Philippine bank stateme
 - date: printedDate as YYYY-MM-DD. Numeric dates are month first (MM/DD/YYYY) unless that is impossible. When a line has no year, choose the year that puts it inside the statement period, or on or before the statement date and less than a year earlier. Leave the date empty if the year is unknown or no day is printed; never fill in the first day of a month.
 - time: 24-hour HH:MM, or empty when not printed.
 - title: on a receipt, only the name of the shop or of the other party. On a statement, the merchant, other party or description copied word for word, with the same spelling and capitals. Never empty when the line has any words, and never shortened: keep every word and store number. Leave out only a city or country at the end, and phone, account and reference numbers. When a statement has a general description such as Fund Transfer or Bills Payment and a details column, take the name after TO: or FROM: in the details; without such a name, take the description. When a smaller line under the name only gives the kind of transaction, leave that smaller line out.
-- amount: digits and decimal point as printed, with the minus sign if there is one, without the fee.
+- amount: digits and decimal point as printed, with the minus sign if there is one, without the fee. Use the peso amount when a line prints one. When the only amount is in another currency, put its code before the digits: USD 12.50.
 - fee: the transfer fee printed for this same transaction, or empty. A fee on its own line is a separate EXPENSE.
 - type: decide in this order.
   1. TRANSFER for a payment to a credit card, both on the bank statement that paid it and on the card statement that received it.
@@ -102,9 +102,11 @@ function realDate(value: unknown): string {
     : '';
 }
 
+const NUMERIC_MONTH_ONLY = /^(\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2})$/;
 const MONTH_ONLY = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(\d{4})?$/i;
 /** "JUAN D,A/C#0123456789" and "CREDIT CARD.....XXXXX01234" both end in an account number. */
-const TRAILING_ACCOUNT = /\s*(?:[\s,.]A\/C\s*#?\s*[X\d-]*|\.{2,}[\sX\d)-]*|X{3,}[\d-]+)$/i;
+const TRAILING_ACCOUNT =
+  /\s*(?:[\s,.]A\/C\s*#?\s*[X\d-]*|\.{2,}[\sX\d)-]*|X{3,}[\d-]+|\bREF(?:ERENCE)?\b\.?\s*(?:NO\b\.?)?\s*[:#].*)$/i;
 
 /** BPI prints no sender on these lines. The ledger's owner counts them as their own money. */
 const OWN_MONEY = /\bELINK PAYMENT\b(?!.*\b(?:fee|charge)\b)/i;
@@ -160,7 +162,9 @@ function toCandidate(row: Record<string, unknown>, holder: string, kind: Documen
   const time = clean(row.time, 5);
   return {
     // Models tend to turn a bare month into its first day.
-    date: MONTH_ONLY.test(clean(row.printedDate, 40)) ? '' : realDate(row.date),
+    date: [MONTH_ONLY, NUMERIC_MONTH_ONLY].some((only) => only.test(clean(row.printedDate, 40)))
+      ? ''
+      : realDate(row.date),
     time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '',
     title,
     amountMinor: total !== null && total + feeMinor <= MAX_SAFE_INTEGER ? total : null,

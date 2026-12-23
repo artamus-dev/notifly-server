@@ -27,6 +27,7 @@ describe('page reader', () => {
     ['1.234,50', null],
     ['12,34.00', null],
     ['$5.00', null],
+    ['USD 12.50', null],
     ['1.005', null],
     ['', null],
     [undefined, null],
@@ -173,5 +174,20 @@ describe('page reader', () => {
     expect(() => parsePage(page(Array.from({ length: 201 }, () => row)))).toThrow(
       'readable result',
     );
+  });
+
+  it('leaves a numeric month undated and drops a reference from a party', () => {
+    const base = { fee: '', amount: '10.00', date: '2026-12-01', printedDate: '12/01/2026' };
+    for (const printedDate of ['12/2026', '2026-12']) {
+      const answer = page([{ ...base, printedDate, title: '[TEST]' }]);
+      expect(parsePage(answer).candidates[0]!.date).toBe('');
+    }
+    const printedText = 'Fund Transfer FROM: [TEST] JUAN CRUZ REF: ABC123';
+    const answer = page([{ ...base, type: 'TRANSFER', printedText }], 'BANK_STATEMENT');
+    expect(parsePage(answer, '[TEST] JUAN CRUZ').candidates[0]).toMatchObject({
+      date: '2026-12-01',
+      title: '[TEST] JUAN CRUZ',
+      type: 'TRANSFER',
+    });
   });
 });

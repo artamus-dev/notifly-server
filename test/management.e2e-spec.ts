@@ -555,7 +555,7 @@ describe('dashboard and managed ledger (e2e)', () => {
     });
 
     it('serves the PDF reader but nothing else from its package', async () => {
-      await request(http).get('/dashboard/pdfjs/build/pdf.min.mjs').expect(200);
+      await request(http).get('/dashboard/pdfjs/legacy/build/pdf.min.mjs').expect(200);
       await request(http).get('/dashboard/pdfjs/package.json').expect(404);
     });
   });
