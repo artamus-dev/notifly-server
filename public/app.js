@@ -947,7 +947,10 @@ function chart(series) {
     column.addEventListener('pointerenter', () => show(item));
     svg.append(column);
   });
-  svg.addEventListener('pointerleave', showHighest);
+  svg.addEventListener('pointerleave', ({ pointerType }) => {
+    // Lifting a finger also leaves the chart, and a tapped value must stay readable.
+    if (pointerType !== 'touch') showHighest();
+  });
   showHighest();
   return el(
     'div',
