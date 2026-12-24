@@ -188,6 +188,8 @@ Depth is tonal and flat: canvas, surface, raised fill, and thin dividers establi
 
 Interaction transitions animate background, text, and border colors over 150ms with `ease`, only when reduced motion is not requested. Button press moves down by 1px; hover brightens the button. There is no entrance choreography, marketing scroll motion, or animated chart reveal.
 
+A refresh keeps the current content, scroll position, and focus until the new content is ready. The loading surface appears only on a page change, and only after 200ms. Typed drafts, the ledger search, pairing codes, and new webhook credentials survive a refresh.
+
 ## Shapes
 
 Panels and table wrappers use the shared panel radius; fields, navigation items, and ordinary buttons use the control radius. Device rows are slightly softer than controls; small badges use the badge radius. Thin borders define containers without heavy frames.
@@ -208,7 +210,7 @@ Small, informational badges use selected fill, accent text, and the badge radius
 
 ### Cards / containers
 
-Panels use a surface fill, 1px divider border, and shared panel radius. The approval-attention strip uses selected fill with the same border/radius and 20px vertical/24px horizontal padding. Empty states are quiet centered text, not illustrations or promotional panels. Notices use raised fill; errors change the text to danger.
+Panels use a surface fill, 1px divider border, and shared panel radius. The approval-attention strip uses selected fill with the same border/radius and 20px vertical/24px horizontal padding. Empty states are quiet centered text, not illustrations or promotional panels. Notices use raised fill, stay in view while the page scrolls, and carry a Dismiss button; errors change the text to danger.
 
 ### Inputs / fields
 
@@ -216,21 +218,21 @@ Native inputs, selects, and textareas use a surface fill, divider border, contro
 
 ### Navigation
 
-Six destinations share a text-and-icon row. Icons are self-hosted Phosphor regular SVGs, rendered as current-color CSS masks: house, devices, plugs-connected, receipt, chart-bar, and chat-circle-text. They are 20px on desktop and 17px on mobile. Hover uses the raised fill and foreground text; `aria-current="page"` uses the selected fill and accent. Keep visible text alongside icons and a skip link before the rail.
+Six destinations share a text-and-icon row. Icons are self-hosted Phosphor regular SVGs, rendered as current-color CSS masks: house, devices, plugs-connected, receipt, chart-bar, and chat-circle-text. They are 20px on desktop and 17px on mobile. Hover uses the raised fill and foreground text; `aria-current="page"` uses the selected fill and accent. Keep visible text alongside icons and a skip link before the rail. Navigation is hidden while signed out. Devices carries a badge with the number of pending devices. On mobile the current destination scrolls into view.
 
 ### Device approval and detail
 
 Pending devices appear before linked devices and expose approval actions directly under their row. The default selected device is pending when available. Row selection uses selected fill and an accent border, with `aria-pressed` reflecting selection. A secondary “Approve for household only” button sits beside Approve, and the details panel says what each one grants. Details show model, app version, paired time, contact, and permissions. Primary devices receive a protected label and no revoke control.
 
-**The Ring-and-Check Rule.** Pending access is an open ring with “Needs approval”; linked access is a checked circle with its label. Last-contact text is a separate presence signal, never proof of approval.
+**The Ring-and-Check Rule.** Pending access is an open ring with “Needs approval”; linked access is a checked circle with its label; revoked access is a struck circle with its label. Last-contact text is a separate presence signal, never proof of approval.
 
 ### Ledger and Insights
 
-Ledger rows pair a title/category/type group with a tabular signed amount, source, and date. Fees remain subordinate labeled amounts. Insights totals sit in a flat divider-bounded strip, followed by spending bars and category amounts. The shared period filter offers 7, 15, or 30 days, month to date, and a year review with a labeled numeric year field; the current year is year to date, while earlier selections cover a full year. Chart endpoints are readable HTML text beneath the SVG; exact date, spending, and income values remain available in a semantic disclosure table. Do not shrink labels into the SVG coordinate system.
+Ledger rows pair a title/category/type group with a tabular signed amount, source, and date. Fees remain subordinate labeled amounts. Manual entry takes amounts in pesos and converts them to exact centavos; the fee field is enabled for transfers only. Insights totals sit in a flat divider-bounded strip, followed by spending bars and category amounts, each with a thin bar relative to the largest category. A text line above the chart names the highest day and follows the pointer. The shared period filter offers 7, 15, or 30 days, month to date, and a year review with a labeled numeric year field; the current year is year to date, while earlier selections cover a full year. Chart endpoints are readable HTML text beneath the SVG; exact date, spending, and income values remain available in a semantic disclosure table. Do not shrink labels into the SVG coordinate system.
 
 ### Ask your ledger
 
-Conversation messages use ordinary surface panels; user messages use selected fill and a small left inset. The composer carries a plain-language data-sharing disclosure and an explicit consent checkbox before sending. Setup guidance, empty state, and report download use the same native controls and quiet surface language.
+Conversation messages use ordinary surface panels; user messages use selected fill and a small left inset. The composer carries a plain-language data-sharing disclosure and an explicit consent checkbox before sending. The sent question appears at once with a waiting message, and the answer arrives even if the owner opens another page. Setup guidance, empty state, and report download use the same native controls and quiet surface language.
 
 ## Do's and Don'ts
 

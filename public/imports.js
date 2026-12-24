@@ -264,7 +264,7 @@ async function readFiles(blobs) {
     }
   }
   job.reading = false;
-  await refreshMatches(job).catch((error) => notice(error.message, true));
+  await refreshMatches(job).catch(fail);
   if (active()) drawImports();
 }
 
@@ -311,7 +311,7 @@ let matchTimer;
 function matchSoon(job) {
   clearTimeout(matchTimer);
   matchTimer = setTimeout(() => {
-    if (state.imports === job) refreshMatches(job).catch((error) => notice(error.message, true));
+    if (state.imports === job) refreshMatches(job).catch(fail);
   }, 400);
 }
 
@@ -393,7 +393,7 @@ function rowView(job, row) {
       },
     },
     ['EXPENSE', 'INCOME', 'TRANSFER'].map((name) =>
-      el('option', { value: name, selected: name === values.type }, name.toLowerCase()),
+      el('option', { value: name, selected: name === values.type }, typeLabel(name)),
     ),
   );
   const invented = el(
@@ -614,7 +614,7 @@ function reviewView(job) {
           notice('');
           await saveImports(job);
         } catch (error) {
-          notice(error.message, true);
+          fail(error);
         } finally {
           job.saving = false;
           job.form.inert = false;
@@ -767,9 +767,7 @@ function drawImports() {
     );
     api('imports/accuracy')
       .then(({ types }) => accuracy.replaceChildren(accuracyView(types) ?? ''))
-      .catch((error) => {
-        if (error.name !== 'AbortError') notice(error.message, true);
-      });
+      .catch(fail);
   }
   state.importSection.replaceChildren(...parts);
 }
@@ -783,6 +781,7 @@ globalThis.importPanel = (config) => {
     : state.importSection?.querySelector('#import-files')?.files.length;
   if (typing && sameModel) return state.importSection;
   state.importSection = el('section', { class: 'imports' });
-  queueMicrotask(drawImports);
+  // Drawing needs the section on the page, where render() puts it after this task.
+  setTimeout(drawImports);
   return state.importSection;
 };

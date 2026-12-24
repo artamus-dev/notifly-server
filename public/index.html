@@ -18,9 +18,15 @@
         ><span class="brand-mark" aria-hidden="true"></span>Notifly</a
       >
       <span class="rail-caption">Your private ledger</span>
-      <nav aria-label="Main navigation">
+      <nav aria-label="Main navigation" hidden>
         <a href="#overview"><span class="icon icon-house" aria-hidden="true"></span>Overview</a>
-        <a href="#devices"><span class="icon icon-devices" aria-hidden="true"></span>Devices</a>
+        <a href="#devices"
+          ><span class="icon icon-devices" aria-hidden="true"></span>Devices<span
+            id="pending-count"
+            class="badge"
+            hidden
+          ></span
+        ></a>
         <a href="#webhooks"><span class="icon icon-plugs" aria-hidden="true"></span>Webhooks</a>
         <a href="#ledger"><span class="icon icon-receipt" aria-hidden="true"></span>Ledger</a>
         <a href="#insights"><span class="icon icon-chart" aria-hidden="true"></span>Insights</a>
@@ -34,9 +40,11 @@
     </aside>
     <main id="content" tabindex="-1">
       <header class="topbar">
-        <span id="connection">Not connected</span><span>Notifly server</span>
+        <span id="connection">Not connected</span><span id="updated">Notifly server</span>
       </header>
-      <div id="notice" role="status" aria-live="polite" hidden></div>
+      <div id="notice" hidden>
+        <span role="status"></span><button type="button" class="quiet">Dismiss</button>
+      </div>
       <section id="login" class="login">
         <span class="brand-mark large" aria-hidden="true"></span>
         <h1>A little closer<br />to your ledger.</h1>
@@ -47,6 +55,7 @@
             id="admin-token"
             type="password"
             autocomplete="off"
+            autofocus
             required
             spellcheck="false"
             aria-describedby="token-help"
@@ -61,12 +70,12 @@
       <div id="workspace" hidden>
         <div class="page-heading">
           <div>
-            <h1 id="page-title">Your ledger, in good hands.</h1>
+            <h1 id="page-title" tabindex="-1">Your ledger, in good hands.</h1>
             <p id="page-description">Review access. Keep incoming entries in view.</p>
           </div>
           <button id="refresh" class="secondary">Refresh</button>
         </div>
-        <div id="page" aria-live="polite"></div>
+        <div id="page"></div>
       </div>
     </main>
   </body>

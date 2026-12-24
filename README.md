@@ -199,7 +199,7 @@ docker compose exec notifly-server notifly households transfer <household-id> <m
 ```
 
 Device presence means contact within the last two minutes, refreshed every 30 seconds on
-Overview and Devices. Linked status means approved, not currently connected. No background
+Overview and Devices, and every 5 seconds while a pairing code is valid. Linked status means approved, not currently connected. No background
 phone heartbeat is assumed. Revoking a secondary device retains its ledger entries.
 
 Manual and webhook entries belong to the primary device's shared ledger but have independent
