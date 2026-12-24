@@ -8,21 +8,59 @@ const state = {
   year: new Date().getFullYear(),
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   messages: [],
+  /** The question being answered. Its answer survives page changes. */
+  asking: null,
+  /** Typed but unsent text, kept because every refresh redraws the page. */
+  question: '',
+  ledgerSearch: '',
+  /** Shown once by the server, so a redraw must not lose them. */
+  pairing: null,
+  credentials: [],
+  /** Forms someone typed in, by name. */
+  drafts: {},
+  focused: '',
   imports: null,
   importSection: null,
+  route: null,
+  failed: false,
+  rendering: false,
+  /** Grows with each sign-out, so an earlier session's answers are dropped. */
+  session: 0,
   request: 0,
 };
 const titles = {
-  overview: ['Your ledger, in good hands.', 'Review access. Keep incoming entries in view.'],
-  devices: ['Devices you trust.', 'Approve access and see which devices have checked in recently.'],
-  webhooks: ['A clear path in.', 'Manage the integrations allowed to create ledger entries.'],
-  ledger: ['Every entry, together.', 'Synced devices, manual entries, and incoming webhooks.'],
+  overview: [
+    'Your ledger, in good hands.',
+    'Review access. Keep incoming entries in view.',
+    'Overview',
+  ],
+  devices: [
+    'Devices you trust.',
+    'Approve access and see which devices have checked in recently.',
+    'Devices',
+  ],
+  webhooks: [
+    'A clear path in.',
+    'Manage the integrations allowed to create ledger entries.',
+    'Webhooks',
+  ],
+  ledger: [
+    'Every entry, together.',
+    'Synced devices, manual entries, and incoming webhooks.',
+    'Ledger',
+  ],
   insights: [
     'See the shape of your spending.',
     'The same confirmed-transaction calculations as the Notifly app.',
+    'Insights',
   ],
-  chat: ['Ask your ledger.', 'Turn period summaries into answers and custom reports.'],
+  chat: [
+    'Ask your ledger.',
+    'Turn period summaries into answers and custom reports.',
+    'Ask your ledger',
+  ],
 };
+const STATUS = { pending: 'Needs approval', linked: 'Linked', revoked: 'Revoked' };
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -41,13 +79,19 @@ function notice(message, error = false) {
   const node = $('#notice');
   node.hidden = !message;
   node.className = error ? 'error' : '';
-  node.textContent = message;
+  node.firstElementChild.textContent = message;
+  // Screen readers can miss text in a region that appears together with it.
+  $('#announcement').textContent = message;
+}
+/** A request dropped by a page change is nothing the person can act on. */
+function fail(error) {
+  if (error.name !== 'AbortError') notice(error.message, true);
 }
 /** Models on a home computer answer slowly. This is just above the server's own limit. */
 const MODEL_TIMEOUT = 290_000;
-/** `background` requests outlive page changes, but never a sign-out. */
-async function api(path, { method = 'GET', body, background = false } = {}) {
-  const { token } = state;
+/** `background` requests outlive page changes, but never a sign-out. Changes always report back. */
+async function api(path, { method = 'GET', body, background = method !== 'GET' } = {}) {
+  const { session } = state;
   const generation = state.request;
   const options = {
     method,
@@ -60,10 +104,26 @@ async function api(path, { method = 'GET', body, background = false } = {}) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(`/api/v2/admin${path ? `/${path}` : ''}`, options);
-  const data = await response.json();
-  if (background ? token !== state.token : generation !== state.request)
+  let response;
+  let data;
+  let failure;
+  try {
+    response = await fetch(`/api/v2/admin${path ? `/${path}` : ''}`, options);
+    data = await response.json();
+  } catch (error) {
+    failure = error;
+  }
+  if (background ? session !== state.session : generation !== state.request)
     throw new DOMException('Navigation changed.', 'AbortError');
+  if (failure)
+    throw new Error(
+      {
+        TimeoutError:
+          'The server took too long to answer. Refresh to see the current state, then try again.',
+        SyntaxError: 'The server sent an unexpected answer. Refresh, then try again.',
+      }[failure.name] ?? 'Can’t reach the server. Check that it is running, then try again.',
+      { cause: failure },
+    );
   if (!response.ok) {
     if (response.status === 401) signOut();
     throw new Error(
@@ -87,14 +147,50 @@ function action(label, run, className = '') {
           notice('');
           await run();
         } catch (error) {
-          notice(error.message, true);
+          fail(error);
         } finally {
           button.disabled = false;
+          // Disabling dropped the focus, and a redraw may have replaced the button.
+          if (document.activeElement === document.body)
+            (button.isConnected ? button : document.getElementById(button.id))?.focus({
+              preventScroll: true,
+            });
         }
       },
     },
     label,
   );
+}
+/** Browsers offer the clipboard on HTTPS and localhost only. */
+function copyButton(name, text, id) {
+  if (!navigator.clipboard) return null;
+  const button = action(
+    `Copy ${name}`,
+    async () => {
+      await navigator.clipboard.writeText(text);
+      notice(`Copied the ${name}.`);
+    },
+    'secondary',
+  );
+  button.id = `copy-${name}-${id}`;
+  return button;
+}
+/** Keeps a form someone typed in through redraws, until it is sent or cleared. */
+function draft(name, build) {
+  const kept = state.drafts[name];
+  if (kept) {
+    // Moving the form drops its focus, which render() restores.
+    if (kept.contains(document.activeElement)) state.focused = document.activeElement.id;
+    return kept;
+  }
+  const node = build();
+  node.addEventListener('input', () => {
+    state.drafts[name] = node;
+  });
+  return node;
+}
+function sent(name, form) {
+  if (state.drafts[name]?.contains(form)) delete state.drafts[name];
 }
 function money(amount, currency = 'PHP') {
   const minor = BigInt(amount);
@@ -114,6 +210,15 @@ function date(value) {
     new Date(value),
   );
 }
+/** Calendar dates from the server, "2026-11-05" or "2026-11", which carry no time zone. */
+function day(value) {
+  const options =
+    value.length === 7 ? { month: 'short', year: 'numeric' } : { dateStyle: 'medium' };
+  return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(
+    new Date(value),
+  );
+}
+const typeLabel = (type) => type[0] + type.slice(1).toLowerCase();
 function seen(device) {
   if (device.status === 'revoked') return 'Access revoked';
   if (!device.lastSeenAt) return 'No contact yet';
@@ -241,12 +346,12 @@ function deviceActions(device) {
     revokeControl(device),
   );
 }
-async function overview() {
+async function overview(view) {
   const ledger = await api('ledger');
   const devices = state.overview.devices;
   const pending = devices.filter((d) => d.status === 'pending');
   if (pending.length)
-    page.append(
+    view.append(
       el(
         'div',
         { class: 'attention' },
@@ -270,7 +375,7 @@ async function overview() {
         ),
       ),
     );
-  page.append(
+  view.append(
     heading(
       'Linked devices',
       'Presence is based on contact within the last two minutes.',
@@ -278,7 +383,7 @@ async function overview() {
     ),
   );
   const linked = devices.filter((d) => d.status === 'linked');
-  page.append(
+  view.append(
     linked.length
       ? table(
           ['Device', 'Permission', 'Last contact'],
@@ -302,42 +407,58 @@ async function overview() {
           'Create a pairing code on the Devices page, then approve your first device as primary.',
         ),
   );
-  page.append(
+  view.append(
     heading('Recent ledger entries', null, el('a', { href: '#ledger' }, 'View ledger')),
     transactionsTable(ledger.items.slice(0, 6)),
   );
 }
-async function devicesPage() {
+function pairingBox(devices) {
+  const issued = state.pairing;
+  if (!issued) return null;
+  // Nobody can use the code before it is first shown, so a device missing from that list did.
+  issued.known ??= devices.map((device) => device.id);
+  if (devices.some((device) => !issued.known.includes(device.id))) {
+    state.pairing = null;
+    return null;
+  }
+  return el(
+    'div',
+    { class: 'one-time' },
+    el('strong', {}, 'Enter this code in the Notifly app'),
+    el('code', { class: 'pairing-code' }, issued.code),
+    el(
+      'p',
+      {},
+      Date.parse(issued.expiresAt) < Date.now()
+        ? `Expired ${date(issued.expiresAt)}. Create another code.`
+        : `Expires ${date(issued.expiresAt)}. Creating another code invalidates this one. Your phone appears here once it connects.`,
+    ),
+    issued.fingerprint
+      ? [
+          el('p', {}, 'Fingerprint: ', el('code', {}, issued.fingerprint)),
+          el('p', {}, 'The app shows this before pairing — they must match.'),
+        ]
+      : [],
+  );
+}
+async function devicesPage(view) {
   const devices = state.overview.devices;
-  page.append(
+  const createCode = action('Create pairing code', async () => {
+    state.pairing = await api('pairing-code', { method: 'POST' });
+    notice('Pairing code created.');
+    await render();
+  });
+  createCode.id = 'create-pairing-code';
+  view.append(
     heading(
       'Device access',
       'The first device you approve for your ledger becomes your protected primary device.',
-      action('Create pairing code', async () => {
-        const issued = await api('pairing-code', { method: 'POST' });
-        const box = el(
-          'div',
-          { class: 'one-time', role: 'status' },
-          el('strong', {}, 'Enter this code in the Notifly app'),
-          el('code', {}, issued.code),
-          el(
-            'p',
-            {},
-            `Expires ${date(issued.expiresAt)}. Creating another code invalidates this one.`,
-          ),
-          ...(issued.fingerprint
-            ? [
-                el('p', {}, 'Fingerprint: ', el('code', {}, issued.fingerprint)),
-                el('p', {}, 'The app shows this before pairing — they must match.'),
-              ]
-            : []),
-        );
-        page.prepend(box);
-      }),
+      createCode,
     ),
+    pairingBox(devices) ?? '',
   );
   if (!devices.length) {
-    page.append(
+    view.append(
       empty(
         'No devices have linked yet.',
         'Create a pairing code, enter it in your app, then return here to approve access.',
@@ -369,22 +490,23 @@ async function devicesPage() {
       el(
         'button',
         {
+          id: `device-${device.id}`,
+          type: 'button',
           class: `device-row ${selected.id === device.id ? 'selected' : ''}`,
           'aria-pressed': selected.id === device.id,
-          onclick: () => {
+          onclick: async () => {
             state.selected = device.id;
-            render();
+            await render();
+            // On a narrow screen the details follow the whole list.
+            const details = $('.detail');
+            if (details?.getBoundingClientRect().top > innerHeight - 120) details.scrollIntoView();
           },
         },
         el(
           'div',
           { class: 'row-top' },
           el('strong', {}, device.name),
-          el(
-            'span',
-            { class: `state ${device.status}` },
-            device.status === 'pending' ? 'Needs approval' : device.status,
-          ),
+          el('span', { class: `state ${device.status}` }, STATUS[device.status]),
         ),
         el(
           'p',
@@ -404,7 +526,7 @@ async function devicesPage() {
     el('h2', {}, selected.name),
     selected.primary
       ? badge('Primary / protected')
-      : badge(selected.status === 'pending' ? 'Waiting for approval' : selected.status),
+      : badge(selected.status === 'pending' ? 'Waiting for approval' : STATUS[selected.status]),
     el(
       'dl',
       {},
@@ -443,65 +565,88 @@ async function devicesPage() {
           )
         : deviceActions(selected),
   );
-  page.append(el('div', { class: 'split' }, list, detail));
+  view.append(el('div', { class: 'split' }, list, detail));
 }
-async function webhooksPage() {
+async function webhooksPage(view) {
   const hooks = await api('webhooks');
-  const form = el(
-    'form',
-    {
-      class: 'panel',
-      onsubmit: async (event) => {
-        event.preventDefault();
-        const button = event.currentTarget.querySelector('button');
-        button.disabled = true;
-        try {
-          const created = await api('webhooks', {
-            method: 'POST',
-            body: { name: $('#webhook-name').value },
-          });
-          await render();
-          page.prepend(
-            el(
-              'div',
-              { class: 'one-time', role: 'status' },
-              el('h2', {}, 'Save this credential now'),
-              el(
-                'p',
-                {},
-                'It is shown once. Keep it private and send it as an Authorization bearer token.',
-              ),
-              el('code', {}, created.token),
-              el('p', {}, 'Endpoint'),
-              el('code', {}, `${location.origin}${created.endpoint}`),
-              action('Dismiss credential', () => render(), 'secondary'),
-            ),
-          );
-        } catch (error) {
-          notice(error.message, true);
-        } finally {
-          button.disabled = false;
-        }
+  // Active connections first; each group stays newest first.
+  hooks.sort((a, b) => Number(Boolean(a.revokedAt)) - Number(Boolean(b.revokedAt)));
+  for (const credential of state.credentials) {
+    const { id, name, token, endpoint } = credential;
+    const url = `${location.origin}${endpoint}`;
+    view.append(
+      el(
+        'div',
+        { class: 'one-time' },
+        el('h2', {}, `Save the credential for ${name} now`),
+        el(
+          'p',
+          {},
+          'It is shown once. Keep it private and send it as an Authorization bearer token.',
+        ),
+        el('code', {}, token),
+        el('p', {}, 'Endpoint'),
+        el('code', {}, url),
+        el(
+          'div',
+          { class: 'actions' },
+          copyButton('credential', token, id),
+          copyButton('endpoint', url, id),
+          action(
+            'Dismiss credential',
+            () => {
+              state.credentials = state.credentials.filter((other) => other !== credential);
+              return render();
+            },
+            'secondary',
+          ),
+        ),
+      ),
+    );
+  }
+  const buildForm = () =>
+    el(
+      'form',
+      {
+        class: 'panel',
+        onsubmit: async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const name = form.querySelector('input').value;
+          const button = form.querySelector('button');
+          button.disabled = true;
+          try {
+            const created = await api('webhooks', { method: 'POST', body: { name } });
+            state.credentials.unshift({ ...created, name });
+            sent('webhook', form);
+            notice('Webhook created. Save its credential now.');
+            await render();
+            if (state.route === 'webhooks') scrollTo(0, 0);
+          } catch (error) {
+            fail(error);
+          } finally {
+            button.disabled = false;
+          }
+        },
       },
-    },
-    el('h2', {}, 'Create a webhook'),
-    el('label', { for: 'webhook-name' }, 'Connection name'),
-    el('input', {
-      id: 'webhook-name',
-      required: true,
-      maxlength: 80,
-      placeholder: 'For example, Home automation',
-    }),
-    el('div', { class: 'form-footer' }, el('button', { type: 'submit' }, 'Create webhook')),
-  );
-  page.append(
-    form,
+      el('h2', {}, 'Create a webhook'),
+      el('label', { for: 'webhook-name' }, 'Connection name'),
+      el('input', {
+        id: 'webhook-name',
+        required: true,
+        maxlength: 80,
+        placeholder: 'For example, Home automation',
+      }),
+      el('div', { class: 'form-footer' }, el('button', { type: 'submit' }, 'Create webhook')),
+    );
+  view.append(
+    draft('webhook', buildForm),
     heading(
       'Your connections',
       'Credentials can create entries only. They cannot read your ledger or manage devices.',
     ),
   );
-  page.append(
+  view.append(
     hooks.length
       ? table(
           ['Connection', 'Last received', 'Access'],
@@ -521,6 +666,7 @@ async function webhooksPage() {
                       async () => {
                         if (confirm(`Revoke ${hook.name}? Future events will be rejected.`)) {
                           await api(`webhooks/${hook.id}`, { method: 'DELETE' });
+                          state.credentials = state.credentials.filter(({ id }) => id !== hook.id);
                           await render();
                         }
                       },
@@ -535,10 +681,10 @@ async function webhooksPage() {
           'Create a credential above to let an integration send transactions.',
         ),
   );
-  page.append(
+  view.append(
     el(
       'details',
-      { class: 'panel', style: undefined },
+      { class: 'panel' },
       el('summary', {}, 'Webhook request format'),
       el(
         'p',
@@ -566,7 +712,7 @@ async function webhooksPage() {
     ),
   );
 }
-function manualForm() {
+function manualForm(categories) {
   const form = el('form', {
     onsubmit: async (event) => {
       event.preventDefault();
@@ -577,40 +723,32 @@ function manualForm() {
         const body = {
           eventId: (event.currentTarget.dataset.eventId ??= crypto.randomUUID()),
           title: fields.get('title'),
-          amountMinor: Number(fields.get('amountMinor')),
+          amountMinor: parseAmount(fields.get('amount')),
           currency: 'PHP',
           type: fields.get('type'),
           category: fields.get('category'),
           occurredAtMillis: new Date(fields.get('occurredAt')).getTime(),
-          feeMinor: Number(fields.get('feeMinor')),
+          feeMinor: parseAmount(fields.get('fee') || '0'),
         };
         await api('ledger', { method: 'POST', body });
+        sent('manual', form);
         notice('Manual entry added.');
         await render();
       } catch (error) {
-        notice(error.message, true);
+        fail(error);
       } finally {
         button.disabled = false;
       }
     },
   });
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
   const grid = el('div', { class: 'form-grid' });
   for (const [name, label, type, extra] of [
     ['title', 'Title', 'text', { maxlength: 1000 }],
-    [
-      'amountMinor',
-      'Amount in centavos',
-      'number',
-      { min: 1, max: Number.MAX_SAFE_INTEGER, step: 1 },
-    ],
-    ['category', 'Category', 'text', { maxlength: 200 }],
-    ['occurredAt', 'Date and time', 'datetime-local', {}],
-    [
-      'feeMinor',
-      'Transfer fee in centavos',
-      'number',
-      { min: 0, max: Number.MAX_SAFE_INTEGER, step: 1, value: 0 },
-    ],
+    ['amount', 'Amount (₱)', 'text', { inputmode: 'decimal', placeholder: '1,250.50' }],
+    ['category', 'Category', 'text', { maxlength: 200, list: 'categories' }],
+    ['occurredAt', 'Date and time', 'datetime-local', { value: now.toISOString().slice(0, 16) }],
+    ['fee', 'Transfer fee (₱)', 'text', { inputmode: 'decimal', required: false }],
   ])
     grid.append(
       el(
@@ -629,47 +767,98 @@ function manualForm() {
         'select',
         { id: 'type', name: 'type' },
         ['EXPENSE', 'INCOME', 'TRANSFER'].map((type) =>
-          el('option', { value: type }, type.toLowerCase()),
+          el('option', { value: type }, typeLabel(type)),
         ),
       ),
     ),
   );
+  const { amount, fee, type } = Object.fromEntries(
+    [...grid.querySelectorAll('input, select')].map((control) => [control.name, control]),
+  );
+  const check = () => {
+    amount.setCustomValidity(
+      parseAmount(amount.value) ? '' : 'Enter an amount above zero, for example 1,250.50.',
+    );
+    fee.disabled = type.value !== 'TRANSFER';
+    fee.setCustomValidity(
+      parseAmount(fee.value || '0') === null ? 'Enter a fee such as 15.00, or leave it empty.' : '',
+    );
+  };
+  form.addEventListener('input', check);
+  check();
   form.append(
     grid,
     el(
+      'datalist',
+      { id: 'categories' },
+      categories.map((value) => el('option', { value })),
+    ),
+    el(
       'p',
       { class: 'hint' },
-      'PHP only. 100 centavos = ₱1.00. Fees apply to transfers only. Entries become part of the shared ledger.',
+      'PHP only. Fees apply to transfers only. Entries become part of the shared ledger.',
     ),
-    el('button', { type: 'submit' }, 'Add entry'),
+    el(
+      'div',
+      { class: 'form-footer' },
+      el('button', { type: 'submit' }, 'Add entry'),
+      action(
+        'Clear form',
+        () => {
+          sent('manual', form);
+          return render();
+        },
+        'secondary',
+      ),
+    ),
   );
   return el('details', { class: 'panel' }, el('summary', {}, 'Add a manual transaction'), form);
 }
-async function ledgerPage() {
+async function ledgerPage(view) {
   const ledger = await api('ledger');
-  page.append(
-    manualForm(),
+  const latest = ledger.total > ledger.limit ? ` Showing the latest ${ledger.limit}.` : '';
+  view.append(
+    draft('manual', () =>
+      manualForm([...new Set(ledger.items.map((item) => item.category))].sort()),
+    ),
     heading(
       'Shared ledger',
-      `${ledger.total} ${ledger.total === 1 ? 'entry' : 'entries'}. Showing the latest ${Math.min(ledger.total, ledger.limit)}.`,
+      `${ledger.total} ${ledger.total === 1 ? 'entry' : 'entries'}.${latest}`,
     ),
   );
+  if (!ledger.items.length) {
+    view.append(transactionsTable([]));
+    return;
+  }
   const search = el('input', {
+    id: 'ledger-search',
     type: 'search',
+    value: state.ledgerSearch,
     placeholder: 'Search title or category',
     'aria-label': 'Search displayed ledger entries',
   });
+  const matching = el('span', { class: 'muted', role: 'status' });
   const results = el('div');
   const show = () => {
-    const query = search.value.toLowerCase();
+    state.ledgerSearch = search.value;
+    const query = search.value.trim().toLowerCase();
+    const items = ledger.items.filter((r) =>
+      `${r.title} ${r.category}`.toLowerCase().includes(query),
+    );
+    matching.textContent = query ? `${items.length} of ${ledger.items.length} match` : '';
     results.replaceChildren(
-      transactionsTable(
-        ledger.items.filter((r) => `${r.title} ${r.category}`.toLowerCase().includes(query)),
-      ),
+      items.length
+        ? transactionsTable(items)
+        : empty(
+            `No entries match “${search.value.trim()}”.`,
+            latest
+              ? `Only the latest ${ledger.limit} entries are searched.`
+              : 'Check the spelling, or search for a category.',
+          ),
     );
   };
   search.addEventListener('input', show);
-  page.append(el('div', { class: 'filters' }, search), results);
+  view.append(el('div', { class: 'toolbar' }, search, matching), results);
   show();
 }
 function filters(onChange) {
@@ -717,47 +906,86 @@ function filters(onChange) {
     el('p', { class: 'hint tz' }, `Time zone: ${state.timeZone}`),
   );
 }
+const seriesDate = (item) => day(item.date ?? item.month);
 function chart(series) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 680 210');
+  svg.setAttribute('viewBox', '0 0 680 170');
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'chart');
   svg.setAttribute('role', 'img');
   svg.setAttribute(
     'aria-label',
     'Spending per day or month. Exact amounts are available in the data table below.',
   );
-  const max = Math.max(1, ...series.map((s) => s.spendingMinor));
-  const width = 620 / series.length;
-  series.forEach((day, i) => {
-    const rect = document.createElementNS(ns, 'rect');
-    rect.setAttribute('x', String(40 + i * width));
-    rect.setAttribute('y', String(170 - (day.spendingMinor / max) * 140));
-    rect.setAttribute('width', String(Math.max(1, width * 0.65)));
-    rect.setAttribute('height', String((day.spendingMinor / max) * 140));
-    rect.setAttribute('rx', '2');
-    const title = document.createElementNS(ns, 'title');
-    title.textContent = `${day.date ?? day.month}: ${money(day.spendingMinor)}`;
-    rect.append(title);
-    svg.append(rect);
+  const highest = series.reduce((a, b) => (b.spendingMinor > a.spendingMinor ? b : a));
+  if (!highest.spendingMinor) return el('p', { class: 'hint' }, 'No spending in this period.');
+  const readout = el('p', { class: 'chart-readout' });
+  const show = (item, prefix = '') => {
+    readout.textContent = `${prefix}${seriesDate(item)}, ${money(item.spendingMinor)}`;
+  };
+  const showHighest = () => show(highest, 'Highest: ');
+  const width = 680 / series.length;
+  const rect = (name, x, height, w) => {
+    const node = document.createElementNS(ns, 'rect');
+    for (const [key, value] of Object.entries({
+      class: name,
+      x,
+      y: 170 - height,
+      width: w,
+      height,
+    }))
+      node.setAttribute(key, String(value));
+    return node;
+  };
+  series.forEach((item, i) => {
+    const column = document.createElementNS(ns, 'g');
+    const height = (item.spendingMinor / highest.spendingMinor) * 170;
+    // The full-height area makes short bars and empty days easy to point at.
+    column.append(
+      rect('hit', i * width, 170, width),
+      rect('bar', (i + 0.175) * width, item.spendingMinor ? Math.max(2, height) : 0, width * 0.65),
+    );
+    column.addEventListener('pointerenter', () => show(item));
+    svg.append(column);
   });
+  svg.addEventListener('pointerleave', ({ pointerType }) => {
+    // Lifting a finger also leaves the chart, and a tapped value must stay readable.
+    if (pointerType !== 'touch') showHighest();
+  });
+  showHighest();
   return el(
     'div',
     {},
+    readout,
     svg,
     el(
       'div',
       { class: 'chart-labels' },
-      el('span', {}, series[0]?.date ?? series[0]?.month),
-      el('span', {}, series.at(-1)?.date ?? series.at(-1)?.month),
+      el('span', {}, seriesDate(series[0])),
+      el('span', {}, seriesDate(series.at(-1))),
     ),
   );
 }
 const query = () =>
   `period=${state.period}&timeZone=${encodeURIComponent(state.timeZone)}&year=${state.year}`;
-async function insightsPage() {
+function categoryRows(items) {
+  const largest = Math.max(1, ...items.map((item) => item.amountMinor));
+  return items.map((item) => {
+    const bar = el('span', { class: 'share', 'aria-hidden': 'true' });
+    bar.style.width = `${(item.amountMinor / largest) * 100}%`;
+    return el(
+      'div',
+      { class: 'category' },
+      el('span', {}, item.category),
+      el('strong', {}, money(item.amountMinor)),
+      bar,
+    );
+  });
+}
+async function insightsPage(view) {
   const data = await api(`insights?${query()}`);
-  page.append(filters(render));
+  view.append(filters(render));
   const stats = el('div', { class: 'stats' });
   for (const [label, value, note] of [
     ['Income', data.incomeMinor, 'Confirmed incoming money'],
@@ -774,11 +1002,11 @@ async function insightsPage() {
         el('small', {}, note),
       ),
     );
-  page.append(stats);
+  view.append(stats);
   if (data.otherCurrencies.length) {
     const counts = data.otherCurrencies.map((o) => `${o.count} ${o.currency}`);
     const single = counts.length === 1 && data.otherCurrencies[0].count === 1;
-    page.append(
+    view.append(
       el(
         'p',
         { class: 'report-note' },
@@ -802,7 +1030,7 @@ async function insightsPage() {
           el(
             'tr',
             {},
-            el('td', {}, d.date ?? d.month),
+            el('td', {}, seriesDate(d)),
             el('td', { class: 'money' }, money(d.spendingMinor)),
             el('td', { class: 'money' }, money(d.incomeMinor)),
           ),
@@ -818,20 +1046,12 @@ async function insightsPage() {
         'Confirmed expenses and transfer fees will appear here.',
       ),
     );
-  for (const category of data.categories)
-    categories.append(
-      el(
-        'div',
-        { class: 'category' },
-        el('span', {}, category.category),
-        el('span', {}, money(category.amountMinor)),
-      ),
-    );
-  page.append(
+  categories.append(...categoryRows(data.categories));
+  view.append(
     el('div', { class: 'insight-grid' }, spending, categories),
     heading('Largest expenses', 'Transfer principal is excluded. Transfer fees count as spending.'),
   );
-  page.append(
+  view.append(
     data.largestExpenses.length
       ? table(
           ['Entry', 'Amount', 'Date'],
@@ -841,7 +1061,7 @@ async function insightsPage() {
               {},
               el('td', {}, r.title),
               el('td', { class: 'money' }, money(r.amountMinor)),
-              el('td', {}, r.date),
+              el('td', {}, day(r.date)),
             ),
           ),
         )
@@ -850,20 +1070,14 @@ async function insightsPage() {
           'Try a different date range to see earlier entries.',
         ),
   );
-  page.append(
+  view.append(
     heading('Income by category'),
     data.incomeCategories.length
-      ? el(
-          'div',
-          { class: 'panel' },
-          data.incomeCategories.map((r) =>
-            el('div', { class: 'category' }, r.category, el('span', {}, money(r.amountMinor))),
-          ),
-        )
+      ? el('div', { class: 'panel' }, categoryRows(data.incomeCategories))
       : el('p', {}, 'No income in this period.'),
   );
   if (state.period === 'year')
-    page.append(
+    view.append(
       heading('Your year, at a glance'),
       el(
         'div',
@@ -879,19 +1093,90 @@ async function insightsPage() {
         el('p', {}, `Transfer fees: ${money(data.transferFeesMinor)}.`),
       ),
     );
-  page.append(
+  view.append(
     el(
       'p',
       { class: 'report-note' },
-      `${data.from} to ${data.to}. Comparison: ${data.previous.from} to ${data.previous.to}. Only data received by this server is included. Account balances, budgets, and category hierarchy remain on-device.`,
+      `${day(data.from)} to ${day(data.to)}. Comparison: ${day(data.previous.from)} to ${day(data.previous.to)}. Only data received by this server is included. Account balances, budgets, and category hierarchy remain on-device.`,
     ),
   );
 }
-async function chatPage() {
+function conversationView(config) {
+  const conversation = el('div', { class: 'conversation' });
+  const asked = state.asking ? [{ role: 'user', content: state.asking.message }] : [];
+  for (const message of [...state.messages, ...asked]) {
+    const content = el('div', { class: 'markdown' });
+    content.innerHTML = globalThis.renderMarkdown(message.content);
+    conversation.append(
+      el(
+        'article',
+        { class: `message ${message.role}` },
+        el('header', {}, message.role === 'user' ? 'You' : `Notifly / ${config.model}`),
+        content,
+      ),
+    );
+  }
+  if (state.asking)
+    conversation.append(
+      el(
+        'div',
+        { class: 'loading' },
+        `Waiting for ${config.model}. ${config.local ? 'A model on a home computer can take a few minutes. ' : ''}You can use other pages meanwhile.`,
+      ),
+    );
+  else if (!state.messages.length)
+    conversation.append(
+      empty(
+        'What would you like to understand?',
+        'Ask why spending changed, compare categories, or request a written report for the selected period.',
+      ),
+    );
+  return conversation;
+}
+async function ask(message, config) {
+  const asking = { message };
+  const history = state.messages
+    .slice(-8)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }));
+  state.asking = asking;
+  state.question = '';
+  notice('');
+  $('#announcement').textContent = 'Waiting for an answer.';
+  const answer = api('ai/chat', {
+    method: 'POST',
+    body: { message, period: state.period, year: state.year, timeZone: state.timeZone, history },
+  });
+  $('.conversation').replaceWith(conversationView(config));
+  render();
+  try {
+    const result = await answer;
+    // Clearing the chat or signing out drops the answer.
+    if (state.asking !== asking) return;
+    state.messages.push(
+      { role: 'user', content: message },
+      { role: 'assistant', content: result.answer },
+    );
+    if (state.route === 'chat') $('#announcement').textContent = 'Your answer is ready.';
+    else notice('Your answer is ready in Ask your ledger.');
+  } catch (error) {
+    if (state.asking !== asking) {
+      // A rejected token signs out, which needs an explanation.
+      if (!state.token) fail(error);
+      return;
+    }
+    state.question ||= message;
+    fail(error);
+  }
+  state.asking = null;
+  if (state.route !== 'chat') return;
+  await render();
+  $('.message.assistant:last-child')?.scrollIntoView();
+}
+async function chatPage(view) {
   const config = await api('ai');
-  page.append(filters(render));
+  view.append(filters(render));
   if (!config.enabled) {
-    page.append(
+    view.append(
       el(
         'section',
         { class: 'panel' },
@@ -915,64 +1200,39 @@ async function chatPage() {
     );
     return;
   }
-  const conversation = el('div', { class: 'conversation' });
-  for (const message of state.messages) {
-    const content = el('div', { class: 'markdown' });
-    content.innerHTML = globalThis.renderMarkdown(message.content);
-    conversation.append(
-      el(
-        'article',
-        { class: `message ${message.role}` },
-        el('header', {}, message.role === 'user' ? 'You' : `Notifly / ${config.model}`),
-        content,
-      ),
-    );
-  }
-  if (!state.messages.length)
-    conversation.append(
-      empty(
-        'What would you like to understand?',
-        'Ask why spending changed, compare categories, or request a written report for the selected period.',
-      ),
-    );
+  const conversation = conversationView(config);
   const question = el('textarea', {
     id: 'question',
     required: true,
     maxlength: 4000,
     placeholder: 'Compare my spending with the previous period and write a short report.',
+    oninput: () => {
+      state.question = question.value;
+    },
   });
+  question.value = state.question;
+  const downloadReport = action(
+    'Download report',
+    async () => {
+      const text = state.messages
+        .map((m) => `${m.role === 'user' ? 'You' : 'Notifly'}\n\n${m.content}`)
+        .join('\n\n---\n\n');
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      const link = el('a', { href: url, download: 'notifly-report.txt' });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    'secondary',
+  );
   const form = el(
     'form',
     {
       class: 'panel',
-      onsubmit: async (event) => {
+      onsubmit: (event) => {
         event.preventDefault();
-        const button = event.currentTarget.querySelector('button[type=submit]');
-        button.disabled = true;
-        const message = question.value.trim();
-        try {
-          const result = await api('ai/chat', {
-            method: 'POST',
-            body: {
-              message,
-              period: state.period,
-              year: state.year,
-              timeZone: state.timeZone,
-              history: state.messages
-                .slice(-8)
-                .map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })),
-            },
-          });
-          state.messages.push(
-            { role: 'user', content: message },
-            { role: 'assistant', content: result.answer },
-          );
-          await render();
-        } catch (error) {
-          notice(error.message, true);
-        } finally {
-          button.disabled = false;
-        }
+        if (state.asking) return;
+        event.currentTarget.querySelector('button[type=submit]').disabled = true;
+        ask(question.value.trim(), config);
       },
     },
     el('label', { for: 'question' }, 'Your question or report request'),
@@ -991,18 +1251,22 @@ async function chatPage() {
     el(
       'div',
       { class: 'form-footer' },
-      el('button', { type: 'submit' }, 'Send question'),
-      action(
-        'Clear chat',
-        async () => {
-          state.messages = [];
-          await render();
-        },
-        'secondary',
-      ),
+      el('button', { type: 'submit', disabled: Boolean(state.asking) }, 'Send question'),
+      state.messages.length ? downloadReport : null,
+      state.messages.length || state.asking
+        ? action(
+            'Clear chat',
+            async () => {
+              state.messages = [];
+              state.asking = null;
+              await render();
+            },
+            'secondary',
+          )
+        : null,
     ),
   );
-  page.append(
+  view.append(
     el('div', { class: 'chat-layout' }, conversation, form),
     el(
       'p',
@@ -1011,26 +1275,11 @@ async function chatPage() {
     ),
     config.imports ? importPanel(config) : '',
   );
-  if (state.messages.length)
-    page.append(
-      action(
-        'Download report',
-        async () => {
-          const text = state.messages
-            .map((m) => `${m.role === 'user' ? 'You' : 'Notifly'}\n\n${m.content}`)
-            .join('\n\n---\n\n');
-          const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-          const link = el('a', { href: url, download: 'notifly-report.txt' });
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        },
-        'secondary',
-      ),
-    );
 }
 async function render() {
   if (!state.token) return;
   const current = ++state.request;
+  state.rendering = true;
   const route = titles[location.hash.slice(1)] ? location.hash.slice(1) : 'overview';
   $('#page-title').textContent = titles[route][0];
   $('#page-description').textContent = titles[route][1];
@@ -1039,14 +1288,26 @@ async function render() {
     .forEach((link) =>
       link.setAttribute('aria-current', link.hash === `#${route}` ? 'page' : 'false'),
     );
-  page.replaceChildren(el('div', { class: 'loading', role: 'status' }, 'Loading your ledger…'));
+  document.title = `${titles[route][2]} · Notifly`;
+  // A refresh keeps the current content in place until the new content is ready.
+  if (state.route !== route) {
+    state.route = route;
+    page.replaceChildren(el('div', { class: 'loading', role: 'status' }, 'Loading your ledger…'));
+    $('nav a[aria-current=page]').scrollIntoView({ block: 'nearest', inline: 'center' });
+    scrollTo(0, 0);
+  }
   try {
     const result = await api('');
     if (current !== state.request || !state.token) return;
     state.overview = result;
     $('#server-name').textContent = result.server.name;
     $('#connection').textContent = 'Connected to your server';
-    page.replaceChildren();
+    $('#updated').textContent =
+      `Updated ${new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date())}`;
+    const pending = result.devices.filter((device) => device.status === 'pending').length;
+    $('#pending-count').hidden = !pending;
+    $('#pending-count').textContent = `${pending} new`;
+    const view = document.createDocumentFragment();
     await {
       overview,
       devices: devicesPage,
@@ -1054,29 +1315,55 @@ async function render() {
       ledger: ledgerPage,
       insights: insightsPage,
       chat: chatPage,
-    }[route]();
+    }[route](view);
+    if (current !== state.request) return;
+    const focused =
+      state.focused || (page.contains(document.activeElement) && document.activeElement.id);
+    state.focused = '';
+    page.replaceChildren(view);
+    if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+    if (state.failed) notice('');
+    state.failed = false;
   } catch (error) {
     if (current === state.request) {
+      state.failed = true;
       page.replaceChildren(
         empty('Couldn’t load this page.', 'Check the connection and use Refresh to try again.'),
       );
       notice(error.message, true);
       $('#connection').textContent = 'Connection needs attention';
     }
+  } finally {
+    if (current === state.request) state.rendering = false;
   }
 }
 function signOut() {
   state.token = '';
+  state.session++;
   state.messages = [];
+  state.asking = null;
+  state.question = '';
+  state.ledgerSearch = '';
+  state.pairing = null;
+  state.credentials = [];
+  state.drafts = {};
+  state.focused = '';
   state.imports = null;
   state.importSection = null;
   state.overview = null;
+  state.route = null;
+  state.failed = false;
+  state.rendering = false;
   state.request++;
   $('#login').hidden = false;
   $('#workspace').hidden = true;
   $('#logout').hidden = true;
+  $('nav').hidden = true;
   $('#connection').textContent = 'Not connected';
+  $('#updated').textContent = 'Notifly server';
+  document.title = 'Notifly · Your ledger';
   page.replaceChildren();
+  $('#admin-token').focus();
 }
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1089,6 +1376,7 @@ $('#login-form').addEventListener('submit', async (event) => {
     $('#login').hidden = true;
     $('#workspace').hidden = false;
     $('#logout').hidden = false;
+    $('nav').hidden = false;
     notice('');
     await render();
   } catch (error) {
@@ -1102,13 +1390,24 @@ $('#logout').addEventListener('click', () => {
   signOut();
   notice('Signed out.');
 });
-$('#refresh').addEventListener('click', render);
+$('#refresh').addEventListener('click', async ({ currentTarget: button }) => {
+  button.textContent = 'Refreshing…';
+  await render();
+  button.textContent = 'Refresh';
+});
+$('#notice button').addEventListener('click', () => notice(''));
+$('.skip').addEventListener('click', (event) => {
+  // The hash selects the page, so following the link would open Overview.
+  event.preventDefault();
+  $('#content').focus();
+});
 window.addEventListener('beforeunload', (event) => {
   if (state.imports) event.preventDefault();
 });
 window.addEventListener('hashchange', () => {
   notice('');
   render();
+  $('#page-title').focus({ preventScroll: true });
 });
 const theme = localStorage.getItem('notifly-theme') ?? 'dark';
 document.documentElement.dataset.theme = theme;
@@ -1117,12 +1416,21 @@ $('#theme').addEventListener('click', () => {
   document.documentElement.dataset.theme = next;
   localStorage.setItem('notifly-theme', next);
 });
+let ticks = 0;
 setInterval(() => {
+  // Someone waiting for a phone to pair should not wait half a minute more.
+  if (++ticks % 6 && !(Date.parse(state.pairing?.expiresAt) > Date.now())) return;
+  const { activeElement } = document;
   if (
     state.token &&
     !document.hidden &&
-    ['#overview', '#devices', ''].includes(location.hash) &&
-    !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement.tagName)
+    ['overview', 'devices'].includes(state.route) &&
+    // A slow server would never finish if each refresh replaced the one before it.
+    !state.rendering &&
+    // A redraw would cancel a text selection, or focus it cannot restore.
+    !page.querySelector('button:disabled') &&
+    getSelection().isCollapsed &&
+    !(page.contains(activeElement) && !activeElement.id)
   )
     render();
-}, 30_000);
+}, 5_000);

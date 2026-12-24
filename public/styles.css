@@ -122,6 +122,25 @@ select {
   width: 100%;
   caret-color: var(--accent);
 }
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+input:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
@@ -186,6 +205,13 @@ pre {
   border-radius: 9px;
   overflow: auto;
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .skip {
   position: fixed;
   top: -100px;
@@ -207,6 +233,7 @@ pre {
   padding: 30px 20px;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
 }
 .brand {
   display: flex;
@@ -277,6 +304,9 @@ nav a[aria-current='page'] {
   background: var(--selected);
   color: var(--accent);
 }
+nav .badge {
+  margin: 0 0 0 auto;
+}
 .rail-bottom {
   margin-top: auto;
   padding-top: 24px;
@@ -331,6 +361,10 @@ main {
   gap: 18px;
   margin: 32px 0 14px;
 }
+.section-heading a {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
 .section-heading:first-child {
   margin-top: 0;
 }
@@ -344,8 +378,21 @@ main {
   background: var(--surface);
   padding: 24px;
 }
+.panel > label:first-child {
+  margin-top: 0;
+}
+details.panel {
+  padding-block: 14px;
+}
+details.panel[open] {
+  padding-bottom: 24px;
+}
+:is(.table-wrap, .empty) + details.panel {
+  margin-top: 28px;
+}
 .attention {
   display: flex;
+  flex-wrap: wrap;
   gap: 20px;
   align-items: center;
   justify-content: space-between;
@@ -354,6 +401,9 @@ main {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   margin-bottom: 30px;
+}
+.attention > div:first-child {
+  flex: 1 1 320px;
 }
 .attention p {
   font-size: 0.85rem;
@@ -437,6 +487,13 @@ td.income {
   border: 0;
   mask: url('icons/check-circle.svg') center / contain no-repeat;
 }
+.state.revoked:before {
+  background: currentColor;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  mask: url('icons/prohibit.svg') center / contain no-repeat;
+}
 .badge {
   display: inline-block;
   border-radius: 6px;
@@ -491,7 +548,12 @@ td.income {
 }
 .device-row p {
   font-size: 0.8rem;
+  font-weight: 400;
   margin-top: 5px;
+}
+.detail {
+  position: sticky;
+  top: 16px;
 }
 .detail h2 {
   font-size: 1.4rem;
@@ -559,6 +621,7 @@ details[open] summary {
 .filters .tz {
   flex: 1;
   min-width: 150px;
+  margin: 0 0 13px;
 }
 .stats {
   display: grid;
@@ -589,28 +652,29 @@ details[open] summary {
 }
 .chart {
   width: 100%;
-  height: 210px;
+  height: 170px;
   display: block;
-  overflow: visible;
+  border-bottom: 1px solid var(--line);
 }
-.chart rect {
+.chart .bar {
   fill: var(--accent);
 }
-.chart text {
-  fill: var(--muted);
-  font:
-    11px Ledger,
-    system-ui,
-    sans-serif;
+.chart .hit {
+  fill: transparent;
 }
-.chart line {
-  stroke: var(--line);
+.chart g:hover .hit {
+  fill: var(--high);
+}
+.chart-readout {
+  margin: 6px 0 18px;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 .category {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  overflow-wrap: anywhere;
   padding: 13px 0;
   border-bottom: 1px solid var(--line);
   font-size: 0.86rem;
@@ -618,9 +682,16 @@ details[open] summary {
 .category:last-child {
   border: 0;
 }
-.category span:last-child {
+.category strong {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+.category .share {
+  grid-column: 1 / -1;
+  height: 4px;
+  min-width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 .report-note {
   padding-top: 22px;
@@ -839,7 +910,6 @@ details[open] summary {
   width: 22px;
   height: 22px;
   margin-top: 11px;
-  accent-color: var(--accent);
 }
 .candidate button {
   grid-column: 1 / -1;
@@ -864,13 +934,34 @@ details[open] summary {
   border-radius: var(--radius);
   color: var(--muted);
 }
+/* A quick answer never shows the message, so pages change without a flash. */
+#page > .loading {
+  animation: appear 0s 0.2s backwards;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
 #notice {
+  position: sticky;
+  top: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
   margin-top: 20px;
-  padding: 14px 18px;
+  padding: 4px 18px;
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 9px;
   font-size: 0.85rem;
+}
+#notice button {
+  flex: none;
+  padding-right: 0;
+  font-size: inherit;
 }
 #notice.error {
   color: var(--danger);
@@ -887,14 +978,23 @@ details[open] summary {
   margin: 12px 0;
   font-size: 0.9rem;
 }
+.one-time code.pairing-code {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
 .toolbar {
   display: flex;
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.toolbar .muted {
+  font-size: 0.875rem;
 }
 .toolbar input {
-  max-width: 300px;
+  max-width: 420px;
 }
 .muted {
   color: var(--muted);
@@ -973,7 +1073,7 @@ details[open] summary {
   gap: 12px;
   font-size: 0.75rem;
   color: var(--muted);
-  margin: -12px 0 20px;
+  margin: 8px 0 14px;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 767px) {
@@ -990,9 +1090,6 @@ details[open] summary {
   }
   .section-heading > button {
     width: 100%;
-  }
-  .section-heading a {
-    white-space: nowrap;
   }
   .table-wrap table,
   .table-wrap tbody,
@@ -1017,7 +1114,7 @@ details[open] summary {
   .table-wrap td {
     display: grid;
     grid-template-columns: 84px minmax(0, 1fr);
-    gap: 8px;
+    gap: 0 8px;
     padding: 6px 0;
     border: 0;
     white-space: normal;
@@ -1038,6 +1135,7 @@ details[open] summary {
   }
   .rail {
     position: static;
+    overflow: visible;
     width: auto;
     border-right: 0;
     border-bottom: 1px solid var(--line);
@@ -1052,6 +1150,7 @@ details[open] summary {
   nav {
     display: flex;
     overflow-x: auto;
+    scrollbar-width: none;
     margin-top: 16px;
     gap: 4px;
   }
@@ -1119,6 +1218,9 @@ details[open] summary {
   .insight-grid,
   .import-review {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .detail {
+    position: static;
   }
   .pages {
     position: static;
