@@ -205,10 +205,6 @@ pre {
   border-radius: 9px;
   overflow: auto;
 }
-#page-title:focus,
-main:focus {
-  outline: none;
-}
 .visually-hidden {
   position: absolute;
   width: 1px;

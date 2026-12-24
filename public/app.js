@@ -78,6 +78,8 @@ function notice(message, error = false) {
   node.hidden = !message;
   node.className = error ? 'error' : '';
   node.firstElementChild.textContent = message;
+  // Screen readers can miss text in a region that appears together with it.
+  $('#announcement').textContent = message;
 }
 /** A request dropped by a page change is nothing the person can act on. */
 function fail(error) {
@@ -113,9 +115,11 @@ async function api(path, { method = 'GET', body, background = method !== 'GET' }
     throw new DOMException('Navigation changed.', 'AbortError');
   if (failure)
     throw new Error(
-      failure.name === 'TimeoutError'
-        ? 'The server took too long to answer. Refresh to see the current state, then try again.'
-        : 'Can’t reach the server. Check that it is running, then try again.',
+      {
+        TimeoutError:
+          'The server took too long to answer. Refresh to see the current state, then try again.',
+        SyntaxError: 'The server sent an unexpected answer. Refresh, then try again.',
+      }[failure.name] ?? 'Can’t reach the server. Check that it is running, then try again.',
       { cause: failure },
     );
   if (!response.ok) {
@@ -407,10 +411,14 @@ async function overview(view) {
   );
 }
 function pairingBox(devices) {
-  // A new device means the code was used.
-  if (devices.some((device) => !state.pairing?.known.includes(device.id))) state.pairing = null;
   const issued = state.pairing;
   if (!issued) return null;
+  // Nobody can use the code before it is first shown, so a device missing from that list did.
+  issued.known ??= devices.map((device) => device.id);
+  if (devices.some((device) => !issued.known.includes(device.id))) {
+    state.pairing = null;
+    return null;
+  }
   return el(
     'div',
     { class: 'one-time' },
@@ -434,10 +442,7 @@ function pairingBox(devices) {
 async function devicesPage(view) {
   const devices = state.overview.devices;
   const createCode = action('Create pairing code', async () => {
-    const issued = await api('pairing-code', { method: 'POST' });
-    // Listed after the new code replaced the old one, so a later device used this code.
-    const { devices: known } = await api('', { background: true });
-    state.pairing = { ...issued, known: known.map((device) => device.id) };
+    state.pairing = await api('pairing-code', { method: 'POST' });
     notice('Pairing code created.');
     await render();
   });
@@ -659,6 +664,7 @@ async function webhooksPage(view) {
                       async () => {
                         if (confirm(`Revoke ${hook.name}? Future events will be rejected.`)) {
                           await api(`webhooks/${hook.id}`, { method: 'DELETE' });
+                          state.credentials = state.credentials.filter(({ id }) => id !== hook.id);
                           await render();
                         }
                       },
