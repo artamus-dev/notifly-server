@@ -15,11 +15,15 @@ const state = {
   ledgerSearch: '',
   /** Shown once by the server, so a redraw must not lose them. */
   pairing: null,
-  credential: null,
+  credentials: [],
+  /** Forms someone typed in, by name. */
+  drafts: {},
+  focused: '',
   imports: null,
   importSection: null,
   route: null,
   failed: false,
+  rendering: false,
   request: 0,
 };
 const titles = {
@@ -110,7 +114,7 @@ async function api(path, { method = 'GET', body, background = method !== 'GET' }
   if (failure)
     throw new Error(
       failure.name === 'TimeoutError'
-        ? 'The server took too long to answer. Refresh, then try again.'
+        ? 'The server took too long to answer. Refresh to see the current state, then try again.'
         : 'Can’t reach the server. Check that it is running, then try again.',
       { cause: failure },
     );
@@ -152,7 +156,7 @@ function action(label, run, className = '') {
   );
 }
 /** Browsers offer the clipboard on HTTPS and localhost only. */
-function copyButton(name, text) {
+function copyButton(name, text, id) {
   if (!navigator.clipboard) return null;
   const button = action(
     `Copy ${name}`,
@@ -162,8 +166,25 @@ function copyButton(name, text) {
     },
     'secondary',
   );
-  button.id = `copy-${name}`;
+  button.id = `copy-${name}-${id}`;
   return button;
+}
+/** Keeps a form someone typed in through redraws, until it is sent or cleared. */
+function draft(name, build) {
+  const kept = state.drafts[name];
+  if (kept) {
+    // Moving the form drops its focus, which render() restores.
+    if (kept.contains(document.activeElement)) state.focused = document.activeElement.id;
+    return kept;
+  }
+  const node = build();
+  node.addEventListener('input', () => {
+    state.drafts[name] = node;
+  });
+  return node;
+}
+function sent(name, form) {
+  if (state.drafts[name]?.contains(form)) delete state.drafts[name];
 }
 function money(amount, currency = 'PHP') {
   const minor = BigInt(amount);
@@ -414,7 +435,9 @@ async function devicesPage(view) {
   const devices = state.overview.devices;
   const createCode = action('Create pairing code', async () => {
     const issued = await api('pairing-code', { method: 'POST' });
-    state.pairing = { ...issued, known: devices.map((device) => device.id) };
+    // Listed after the new code replaced the old one, so a later device used this code.
+    const { devices: known } = await api('', { background: true });
+    state.pairing = { ...issued, known: known.map((device) => device.id) };
     notice('Pairing code created.');
     await render();
   });
@@ -541,14 +564,14 @@ async function webhooksPage(view) {
   const hooks = await api('webhooks');
   // Active connections first; each group stays newest first.
   hooks.sort((a, b) => Number(Boolean(a.revokedAt)) - Number(Boolean(b.revokedAt)));
-  if (state.credential) {
-    const { token, endpoint } = state.credential;
+  for (const credential of state.credentials) {
+    const { id, name, token, endpoint } = credential;
     const url = `${location.origin}${endpoint}`;
     view.append(
       el(
         'div',
         { class: 'one-time' },
-        el('h2', {}, 'Save this credential now'),
+        el('h2', {}, `Save the credential for ${name} now`),
         el(
           'p',
           {},
@@ -560,12 +583,12 @@ async function webhooksPage(view) {
         el(
           'div',
           { class: 'actions' },
-          copyButton('credential', token),
-          copyButton('endpoint', url),
+          copyButton('credential', token, id),
+          copyButton('endpoint', url, id),
           action(
             'Dismiss credential',
             () => {
-              state.credential = null;
+              state.credentials = state.credentials.filter((other) => other !== credential);
               return render();
             },
             'secondary',
@@ -574,41 +597,43 @@ async function webhooksPage(view) {
       ),
     );
   }
-  const form = el(
-    'form',
-    {
-      class: 'panel',
-      onsubmit: async (event) => {
-        event.preventDefault();
-        const button = event.currentTarget.querySelector('button');
-        button.disabled = true;
-        try {
-          state.credential = await api('webhooks', {
-            method: 'POST',
-            body: { name: $('#webhook-name').value },
-          });
-          notice('Webhook created. Save its credential now.');
-          await render();
-          if (state.route === 'webhooks') scrollTo(0, 0);
-        } catch (error) {
-          fail(error);
-        } finally {
-          button.disabled = false;
-        }
+  const buildForm = () =>
+    el(
+      'form',
+      {
+        class: 'panel',
+        onsubmit: async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const name = form.querySelector('input').value;
+          const button = form.querySelector('button');
+          button.disabled = true;
+          try {
+            const created = await api('webhooks', { method: 'POST', body: { name } });
+            state.credentials.unshift({ ...created, name });
+            sent('webhook', form);
+            notice('Webhook created. Save its credential now.');
+            await render();
+            if (state.route === 'webhooks') scrollTo(0, 0);
+          } catch (error) {
+            fail(error);
+          } finally {
+            button.disabled = false;
+          }
+        },
       },
-    },
-    el('h2', {}, 'Create a webhook'),
-    el('label', { for: 'webhook-name' }, 'Connection name'),
-    el('input', {
-      id: 'webhook-name',
-      required: true,
-      maxlength: 80,
-      placeholder: 'For example, Home automation',
-    }),
-    el('div', { class: 'form-footer' }, el('button', { type: 'submit' }, 'Create webhook')),
-  );
+      el('h2', {}, 'Create a webhook'),
+      el('label', { for: 'webhook-name' }, 'Connection name'),
+      el('input', {
+        id: 'webhook-name',
+        required: true,
+        maxlength: 80,
+        placeholder: 'For example, Home automation',
+      }),
+      el('div', { class: 'form-footer' }, el('button', { type: 'submit' }, 'Create webhook')),
+    );
   view.append(
-    form,
+    draft('webhook', buildForm),
     heading(
       'Your connections',
       'Credentials can create entries only. They cannot read your ledger or manage devices.',
@@ -698,6 +723,7 @@ function manualForm(categories) {
           feeMinor: parseAmount(fields.get('fee') || '0'),
         };
         await api('ledger', { method: 'POST', body });
+        sent('manual', form);
         notice('Manual entry added.');
         await render();
       } catch (error) {
@@ -707,8 +733,7 @@ function manualForm(categories) {
       }
     },
   });
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
   const grid = el('div', { class: 'form-grid' });
   for (const [name, label, type, extra] of [
     ['title', 'Title', 'text', { maxlength: 1000 }],
@@ -765,7 +790,19 @@ function manualForm(categories) {
       { class: 'hint' },
       'PHP only. Fees apply to transfers only. Entries become part of the shared ledger.',
     ),
-    el('button', { type: 'submit' }, 'Add entry'),
+    el(
+      'div',
+      { class: 'form-footer' },
+      el('button', { type: 'submit' }, 'Add entry'),
+      action(
+        'Clear form',
+        () => {
+          sent('manual', form);
+          return render();
+        },
+        'secondary',
+      ),
+    ),
   );
   return el('details', { class: 'panel' }, el('summary', {}, 'Add a manual transaction'), form);
 }
@@ -773,7 +810,9 @@ async function ledgerPage(view) {
   const ledger = await api('ledger');
   const latest = ledger.total > ledger.limit ? ` Showing the latest ${ledger.limit}.` : '';
   view.append(
-    manualForm([...new Set(ledger.items.map((item) => item.category))].sort()),
+    draft('manual', () =>
+      manualForm([...new Set(ledger.items.map((item) => item.category))].sort()),
+    ),
     heading(
       'Shared ledger',
       `${ledger.total} ${ledger.total === 1 ? 'entry' : 'entries'}.${latest}`,
@@ -1059,6 +1098,7 @@ async function ask(message) {
   state.asking = asking;
   state.question = '';
   notice('');
+  $('#announcement').textContent = 'Waiting for an answer.';
   const answer = api('ai/chat', {
     method: 'POST',
     body: { message, period: state.period, year: state.year, timeZone: state.timeZone, history },
@@ -1072,7 +1112,8 @@ async function ask(message) {
       { role: 'user', content: message },
       { role: 'assistant', content: result.answer },
     );
-    if (state.route !== 'chat') notice('Your answer is ready in Ask your ledger.');
+    if (state.route === 'chat') $('#announcement').textContent = 'Your answer is ready.';
+    else notice('Your answer is ready in Ask your ledger.');
   } catch (error) {
     if (state.asking !== asking) return;
     state.question ||= message;
@@ -1129,7 +1170,7 @@ async function chatPage(view) {
     conversation.append(
       el(
         'div',
-        { class: 'loading', role: 'status' },
+        { class: 'loading' },
         `Waiting for ${config.model}. ${config.local ? 'A model on a home computer can take a few minutes. ' : ''}You can use other pages meanwhile.`,
       ),
     );
@@ -1216,6 +1257,7 @@ async function chatPage(view) {
 async function render() {
   if (!state.token) return;
   const current = ++state.request;
+  state.rendering = true;
   const route = titles[location.hash.slice(1)] ? location.hash.slice(1) : 'overview';
   $('#page-title').textContent = titles[route][0];
   $('#page-description').textContent = titles[route][1];
@@ -1253,7 +1295,9 @@ async function render() {
       chat: chatPage,
     }[route](view);
     if (current !== state.request) return;
-    const focused = page.contains(document.activeElement) && document.activeElement.id;
+    const focused =
+      state.focused || (page.contains(document.activeElement) && document.activeElement.id);
+    state.focused = '';
     page.replaceChildren(view);
     if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
     if (state.failed) notice('');
@@ -1267,6 +1311,8 @@ async function render() {
       notice(error.message, true);
       $('#connection').textContent = 'Connection needs attention';
     }
+  } finally {
+    if (current === state.request) state.rendering = false;
   }
 }
 function signOut() {
@@ -1276,12 +1322,15 @@ function signOut() {
   state.question = '';
   state.ledgerSearch = '';
   state.pairing = null;
-  state.credential = null;
+  state.credentials = [];
+  state.drafts = {};
+  state.focused = '';
   state.imports = null;
   state.importSection = null;
   state.overview = null;
   state.route = null;
   state.failed = false;
+  state.rendering = false;
   state.request++;
   $('#login').hidden = false;
   $('#workspace').hidden = true;
@@ -1353,7 +1402,9 @@ setInterval(() => {
     state.token &&
     !document.hidden &&
     ['overview', 'devices'].includes(state.route) &&
-    // A redraw would cancel a running action, a text selection or focus it cannot restore.
+    // A slow server would never finish if each refresh replaced the one before it.
+    !state.rendering &&
+    // A redraw would cancel a text selection, or focus it cannot restore.
     !page.querySelector('button:disabled') &&
     getSelection().isCollapsed &&
     !(page.contains(activeElement) && !activeElement.id)

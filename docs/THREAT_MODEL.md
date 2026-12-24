@@ -102,7 +102,7 @@ v3 is refused on a server without an administrator credential because it has no 
 inferred from contact time and is not proof of a persistent session.
 
 Webhook credentials are independent, SHA-256 hashed, write-only and immediately revocable.
-The dashboard keeps a new credential in that tab's memory, never browser storage, until it is
+The dashboard keeps new credentials in that tab's memory, never browser storage, until each is
 dismissed or the administrator signs out.
 Strict DTO validation rejects private fields and unsafe/fractional money. Event ids are unique
 per sender; exact retries do not add rows, and changed event-id reuse returns 409. Entries use
