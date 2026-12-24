@@ -24,6 +24,8 @@ const state = {
   route: null,
   failed: false,
   rendering: false,
+  /** Grows with each sign-out, so an earlier session's answers are dropped. */
+  session: 0,
   request: 0,
 };
 const titles = {
@@ -89,7 +91,7 @@ function fail(error) {
 const MODEL_TIMEOUT = 290_000;
 /** `background` requests outlive page changes, but never a sign-out. Changes always report back. */
 async function api(path, { method = 'GET', body, background = method !== 'GET' } = {}) {
-  const { token } = state;
+  const { session } = state;
   const generation = state.request;
   const options = {
     method,
@@ -111,7 +113,7 @@ async function api(path, { method = 'GET', body, background = method !== 'GET' }
   } catch (error) {
     failure = error;
   }
-  if (background ? token !== state.token : generation !== state.request)
+  if (background ? session !== state.session : generation !== state.request)
     throw new DOMException('Navigation changed.', 'AbortError');
   if (failure)
     throw new Error(
@@ -1099,7 +1101,39 @@ async function insightsPage(view) {
     ),
   );
 }
-async function ask(message) {
+function conversationView(config) {
+  const conversation = el('div', { class: 'conversation' });
+  const asked = state.asking ? [{ role: 'user', content: state.asking.message }] : [];
+  for (const message of [...state.messages, ...asked]) {
+    const content = el('div', { class: 'markdown' });
+    content.innerHTML = globalThis.renderMarkdown(message.content);
+    conversation.append(
+      el(
+        'article',
+        { class: `message ${message.role}` },
+        el('header', {}, message.role === 'user' ? 'You' : `Notifly / ${config.model}`),
+        content,
+      ),
+    );
+  }
+  if (state.asking)
+    conversation.append(
+      el(
+        'div',
+        { class: 'loading' },
+        `Waiting for ${config.model}. ${config.local ? 'A model on a home computer can take a few minutes. ' : ''}You can use other pages meanwhile.`,
+      ),
+    );
+  else if (!state.messages.length)
+    conversation.append(
+      empty(
+        'What would you like to understand?',
+        'Ask why spending changed, compare categories, or request a written report for the selected period.',
+      ),
+    );
+  return conversation;
+}
+async function ask(message, config) {
   const asking = { message };
   const history = state.messages
     .slice(-8)
@@ -1112,6 +1146,7 @@ async function ask(message) {
     method: 'POST',
     body: { message, period: state.period, year: state.year, timeZone: state.timeZone, history },
   });
+  $('.conversation').replaceWith(conversationView(config));
   render();
   try {
     const result = await answer;
@@ -1165,35 +1200,7 @@ async function chatPage(view) {
     );
     return;
   }
-  const conversation = el('div', { class: 'conversation' });
-  const asked = state.asking ? [{ role: 'user', content: state.asking.message }] : [];
-  for (const message of [...state.messages, ...asked]) {
-    const content = el('div', { class: 'markdown' });
-    content.innerHTML = globalThis.renderMarkdown(message.content);
-    conversation.append(
-      el(
-        'article',
-        { class: `message ${message.role}` },
-        el('header', {}, message.role === 'user' ? 'You' : `Notifly / ${config.model}`),
-        content,
-      ),
-    );
-  }
-  if (state.asking)
-    conversation.append(
-      el(
-        'div',
-        { class: 'loading' },
-        `Waiting for ${config.model}. ${config.local ? 'A model on a home computer can take a few minutes. ' : ''}You can use other pages meanwhile.`,
-      ),
-    );
-  else if (!state.messages.length)
-    conversation.append(
-      empty(
-        'What would you like to understand?',
-        'Ask why spending changed, compare categories, or request a written report for the selected period.',
-      ),
-    );
+  const conversation = conversationView(config);
   const question = el('textarea', {
     id: 'question',
     required: true,
@@ -1225,7 +1232,7 @@ async function chatPage(view) {
         event.preventDefault();
         if (state.asking) return;
         event.currentTarget.querySelector('button[type=submit]').disabled = true;
-        ask(question.value.trim());
+        ask(question.value.trim(), config);
       },
     },
     el('label', { for: 'question' }, 'Your question or report request'),
@@ -1332,6 +1339,7 @@ async function render() {
 }
 function signOut() {
   state.token = '';
+  state.session++;
   state.messages = [];
   state.asking = null;
   state.question = '';
