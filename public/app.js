@@ -1121,7 +1121,11 @@ async function ask(message) {
     if (state.route === 'chat') $('#announcement').textContent = 'Your answer is ready.';
     else notice('Your answer is ready in Ask your ledger.');
   } catch (error) {
-    if (state.asking !== asking) return;
+    if (state.asking !== asking) {
+      // A rejected token signs out, which needs an explanation.
+      if (!state.token) fail(error);
+      return;
+    }
     state.question ||= message;
     fail(error);
   }
@@ -1216,7 +1220,9 @@ async function chatPage(view) {
       class: 'panel',
       onsubmit: (event) => {
         event.preventDefault();
-        if (!state.asking) ask(question.value.trim());
+        if (state.asking) return;
+        event.currentTarget.querySelector('button[type=submit]').disabled = true;
+        ask(question.value.trim());
       },
     },
     el('label', { for: 'question' }, 'Your question or report request'),
