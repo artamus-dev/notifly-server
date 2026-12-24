@@ -110,13 +110,37 @@ LAN-only; internet service callbacks require a different explicitly designed dep
 Optional AI integration is an explicit outbound data boundary. Only the configured provider
 receives the selected period's aggregates, counts of entries per non-PHP currency, category names,
 question and recent chat; merchant
-titles and individual transactions are not automatically attached. UI consent is required before
+titles and individual transactions are not automatically attached. Aggregates include monthly
+spending by category and computed MoM changes; calendar coverage and partial-month flags prevent
+presenting incomplete months as full-month comparisons. A recorded zero is not evidence of sync
+completeness. UI consent is required before
 each send. User-written questions/chat may themselves contain sensitive data. Provider API keys
 stay in the server environment and are never returned to the browser or logged. Remote endpoints
-require HTTPS, loopback local models may use HTTP, redirects are rejected, calls time out and
-rate-limit separately. Provider failures do not echo diagnostic bodies. AI output is untrusted
-plain text and has no tools, write authority, or permission-management access. No chat is stored
+require HTTPS. A model on the server's own computer (loopback or `host.docker.internal`) may use HTTP
+without a key. Redirects are rejected, calls time out and rate-limit separately. Provider failures do
+not echo diagnostic bodies. Chat messages are untrusted Markdown rendered locally with a pinned
+markdown-it parser. Raw HTML and images are disabled, and the parser's unsafe-link validation remains
+enabled. No third-party scripts or images are loaded to render chat. AI has no tools, write
+authority, or permission-management access. No chat is stored
 in SQLite. Downloaded reports may contain personal information and need private storage.
+
+File imports send whole page images to the configured model. A statement shows names, account
+numbers and balances, so the dashboard names the recipient first and requires consent when the model
+is remote. Ollama forwards models named `…cloud` from a local address to its own service, so those count as
+remote. A renamed copy of such a model cannot be recognized. The browser opens PDFs and keeps their passwords; the server receives one JPEG per page,
+passes it on, and neither stores nor logs it or the text read from it. Only what the administrator
+adds in review reaches the ledger, through the same validation as manual entries. The accuracy
+records hold a document type, a model name and counts.
+
+A document can contain text aimed at the model. The model has no tools, its answer is parsed against
+fixed limits, and every row waits for review, so the worst case is a wrong row that a person
+approves. PDF.js runs under the dashboard's self-only content security policy, without WebAssembly. The one addition is
+`data:` images, which show the pages in review and cannot reach the network.
+
+The read route accepts bodies up to 6 MB instead of 1 MB. As on every route, the body is parsed
+before the administrator token is checked, so an allowed LAN peer can make the server parse that
+much. `host.docker.internal` is trusted by name: someone who controls name resolution in the
+container could receive the pages, but they would already control the server.
 
 Residual risks: an administrator or compromised host can read the ledger; a stolen administrator
 credential remains valid until rotation; external models can make unsupported claims or retain

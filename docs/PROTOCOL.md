@@ -265,8 +265,12 @@ webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 | GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                                                                                                                             |
 | POST /api/v2/admin/ledger              | Create an idempotent manual entry                                                                                                                                                |
 | GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                                                                                                                              |
-| GET /api/v2/admin/ai                   | Provider/model and whether chat is configured; never the key                                                                                                                     |
+| GET /api/v2/admin/ai                   | Provider, model, receiving host and whether chat is configured; never the key                                                                                                    |
 | POST /api/v2/admin/ai/chat             | Question, period/time zone and at most 8 prior turns; read-only answer                                                                                                           |
+| POST /api/v2/admin/imports/read        | Read one page image into transaction candidates; stores nothing                                                                                                                  |
+| POST /api/v2/admin/imports/matches     | Likely duplicates of candidates, in request order                                                                                                                                |
+| POST /api/v2/admin/imports             | Add reviewed entries and score their documents, all or nothing                                                                                                                   |
+| GET /api/v2/admin/imports/accuracy     | Reading accuracy per document type and model                                                                                                                                     |
 | GET /api/v2/ledger                     | Device with ledger access reads the latest 200 shared entries                                                                                                                    |
 | POST /api/v2/ledger                    | Device with ledger access creates a manual entry                                                                                                                                 |
 | POST /api/v2/webhooks/:id/transactions | Deliver a transaction with that webhook's bearer credential                                                                                                                      |
@@ -280,6 +284,28 @@ changed payloads reusing that eventId return 409. No primary device yet returns 
 Webhook credentials use `nfw_…`, are stored hashed, and have write-only access. The LAN socket
 filter still runs before routing. These endpoints do not accept arbitrary provider-specific
 webhook payloads or provider signatures.
+
+### File imports
+
+`read` takes `{ "image": "data:image/jpeg;base64,…", "today": "2026-12-22" }` (body up to 6 MB) and
+optionally the `source`, `period` and `holder` read from an earlier page, and its `kind` when that is a
+statement. The reply repeats the first three and adds the `kind`: `RECEIPT`, `BANK_STATEMENT`, `CARD_STATEMENT` or `OTHER`. Each candidate has `date`, `time`,
+`title`, `amountMinor`, `feeMinor`, `type` and `category`. Whatever the page does not settle is an
+empty string, or `null` for the amount. A cut-off or unreadable answer is a 502, never a partial page.
+
+`matches` takes `{ "candidates": [{ "file": 0, "title": …, "amountMinor": …, "currency": "PHP",
+"type": …, "occurredAtMillis": … }] }`. A match has the same amount within 3.5 days (three days, plus
+half a day for rows without a time), with or without the `feeMinor` of either side, and an agreeing type; a transfer agrees with any type. Each
+ledger entry matches one candidate at most, and rows of several files that show one payment count as one. Entries in other currencies never match. `in` is `LEDGER`, or `UPLOAD` for a row in another `file`.
+
+Saving takes `{ "files": [{ "id": "<UUID v4>", "source": "GCash", "kind": "RECEIPT",
+"format": "IMAGE", "rows": […] }] }`. Each row has a `row` number that is stable within its file, an
+`outcome` (`READ`, `MISSED` by the model, or `INVENTED`), the corrected fields in `fixed`, and, unless
+invented, an `entry` with the manual-entry fields except `eventId`. Repeating a request adds nothing
+and scores nothing twice. Leave out skipped rows, since they are not scored. The reply is `{ "added": 1 }`.
+
+Accuracy is `READ` rows with nothing fixed except `category`, divided by all rows, rounded down.
+`accuracyPercent` is `null` below 20 rows.
 
 Shared manual/webhook entries use UUIDs, which are also their v3 sync ids. The dashboard, reports
 and `GET /api/v2/ledger` show the one shared ledger that v3 syncs. Histories that devices other
@@ -295,11 +321,28 @@ Insights and chat accept an optional integer `year` for a full past-year review;
 year is year-to-date and future years are rejected.
 History entries are `{ "role": "user" | "assistant", "content": "…" }`, capped at 6000 chars;
 questions at 4000 chars. Calls are limited to 10 per minute per peer address and time out
-after 45 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
+after 280 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
 Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
 
 Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
 empty when there are none) reports the selected period's rows in other currencies that were left out.
+
+Insights and AI summaries include `monthly[].categories` for category-level month-over-month
+spending reports. Each monthly bucket retains `month`, `spendingMinor` and `incomeMinor`, and
+adds inclusive local-calendar `from`/`to`, `complete`, and category rows with `category`,
+`amountMinor`, `previousAmountMinor`, `changeMinor` and `changePercent`. Transfer principal is
+excluded; transfer fees use the `Transfer fees` category. Category names match the stored labels.
+All money values are safe integer minor units. Percentages are rounded to two decimal places.
+
+Months are chronological and zero-filled within the selected period, including a zero row for
+each spending category present elsewhere in that period. The first bucket has a null previous
+amount and changes: data outside the selected period is not used as a baseline. Changes are
+computed only between adjacent complete calendar months. The current month and clipped months
+have `complete=false`, with null changes; their recorded totals remain available. A zero previous
+amount also yields a null percentage (an absolute change can still be reported for complete
+months). Zero means no recorded spending, not a guarantee of no real spending or complete sync.
+Use `period=year` to obtain multiple calendar months. No individual transaction details are
+added to AI requests, and missing category/month values must not be inferred from period totals.
 
 ## 7. Household ledgers (v2)
 

@@ -11,7 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentDevice } from '../auth/current-device.decorator.js';
 import { Public } from '../auth/public.decorator.js';
@@ -23,6 +23,7 @@ import { ServerIdentityService } from '../server/server-identity.service.js';
 import { displayFingerprint, readFingerprint } from '../server/tls.js';
 import { AdminGuard } from './admin.guard.js';
 import { AiService } from './ai.service.js';
+import { InsightsDto } from './insights.dto.js';
 import { calculateInsights } from './insights.js';
 import {
   ApproveDeviceDto,
@@ -104,7 +105,11 @@ export class ManagementController {
   }
 
   @Get('insights')
-  insights(@Query() query: InsightsQueryDto) {
+  @ApiOkResponse({
+    type: InsightsDto,
+    description: 'Period aggregates including monthly category comparisons.',
+  })
+  insights(@Query() query: InsightsQueryDto): InsightsDto {
     return calculateInsights(
       this.management.ledger(),
       query.period,

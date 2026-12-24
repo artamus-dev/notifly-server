@@ -376,3 +376,28 @@ export const syncChanges = sqliteTable(
 );
 
 export type SyncRow = typeof syncRows.$inferSelect;
+
+/**
+ * How well one uploaded document was read, from the corrections made in review. Counts only: the
+ * document, its file name and its transactions are never stored here.
+ */
+export const importScores = sqliteTable('import_scores', {
+  /** Chosen by the dashboard per uploaded file, so a repeated save is scored once. */
+  id: text('id').primaryKey(),
+  source: text('source').notNull(),
+  kind: text('kind', { enum: ['RECEIPT', 'BANK_STATEMENT', 'CARD_STATEMENT', 'OTHER'] }).notNull(),
+  format: text('format', { enum: ['PDF', 'IMAGE'] }).notNull(),
+  model: text('model').notNull(),
+  /** Rows added without correcting anything the model reads. Category is a guess and not counted. */
+  correct: integer('correct').notNull(),
+  corrected: integer('corrected').notNull(),
+  missed: integer('missed').notNull(),
+  invented: integer('invented').notNull(),
+  fixedDate: integer('fixed_date').notNull(),
+  fixedTitle: integer('fixed_title').notNull(),
+  fixedAmount: integer('fixed_amount').notNull(),
+  fixedFee: integer('fixed_fee').notNull(),
+  fixedType: integer('fixed_type').notNull(),
+  fixedCategory: integer('fixed_category').notNull(),
+  createdAt: timestamp('created_at').notNull(),
+});

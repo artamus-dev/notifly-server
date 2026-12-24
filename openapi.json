@@ -1019,7 +1019,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Period aggregates including monthly category comparisons.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1065,6 +1072,121 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/imports/read": {
+      "post": {
+        "operationId": "ImportsController_read_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Reads one page with the configured model. Nothing is stored.",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/imports/matches": {
+      "post": {
+        "operationId": "ImportsController_matches_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchCandidatesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Finds likely duplicates, in the order of `candidates`.",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/imports": {
+      "post": {
+        "operationId": "ImportsController_save_v2",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v2/admin/imports/accuracy": {
+      "get": {
+        "operationId": "ImportsController_accuracy_v2",
+        "parameters": [],
         "responses": {
           "200": {
             "description": ""
@@ -4437,6 +4559,317 @@
         "type": "object",
         "properties": {}
       },
+      "OtherCurrencyDto": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "count"
+        ]
+      },
+      "PreviousPeriodDto": {
+        "type": "object",
+        "properties": {
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "incomeMinor",
+          "spendingMinor",
+          "from",
+          "to"
+        ]
+      },
+      "CategoryTotalDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "category"
+        ]
+      },
+      "DailyInsightDto": {
+        "type": "object",
+        "properties": {
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spendingMinor",
+          "incomeMinor",
+          "date"
+        ]
+      },
+      "MonthlyCategoryDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "previousAmountMinor": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          },
+          "changeMinor": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null unless both adjacent months are complete.",
+            "format": "int64"
+          },
+          "changePercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Percentage rounded to two decimal places; null for partial months or a zero baseline."
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "previousAmountMinor",
+          "changeMinor",
+          "changePercent",
+          "category"
+        ]
+      },
+      "MonthlyInsightDto": {
+        "type": "object",
+        "properties": {
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False for the current month and months clipped by the selected period."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthlyCategoryDto"
+            }
+          }
+        },
+        "required": [
+          "spendingMinor",
+          "incomeMinor",
+          "month",
+          "from",
+          "to",
+          "complete",
+          "categories"
+        ]
+      },
+      "LargestExpenseDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "title",
+          "date"
+        ]
+      },
+      "FrequentExpenseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "title",
+          "count"
+        ]
+      },
+      "InsightsDto": {
+        "type": "object",
+        "properties": {
+          "incomeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spendingMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "netMinor": {
+            "type": "integer",
+            "description": "Negative when spending exceeds income.",
+            "format": "int64"
+          },
+          "averageDailyMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transferFeesMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "busiestWeekday": {
+            "type": "string",
+            "nullable": true
+          },
+          "period": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "otherCurrencies": {
+            "description": "Entries of the period that the peso totals leave out.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherCurrencyDto"
+            }
+          },
+          "days": {
+            "type": "number"
+          },
+          "noSpendDays": {
+            "type": "number"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PreviousPeriodDto"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotalDto"
+            }
+          },
+          "incomeCategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotalDto"
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyInsightDto"
+            }
+          },
+          "monthly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthlyInsightDto"
+            }
+          },
+          "largestExpenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LargestExpenseDto"
+            }
+          },
+          "frequentExpense": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FrequentExpenseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "incomeMinor",
+          "spendingMinor",
+          "netMinor",
+          "averageDailyMinor",
+          "transferFeesMinor",
+          "busiestWeekday",
+          "period",
+          "timeZone",
+          "from",
+          "to",
+          "currency",
+          "otherCurrencies",
+          "days",
+          "noSpendDays",
+          "previous",
+          "categories",
+          "incomeCategories",
+          "daily",
+          "monthly",
+          "largestExpenses",
+          "frequentExpense"
+        ]
+      },
       "ChatTurnDto": {
         "type": "object",
         "properties": {
@@ -4497,6 +4930,301 @@
           "period",
           "timeZone",
           "message"
+        ]
+      },
+      "ReadPageDto": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "One page as a JPEG data URL. It is passed to the model and never stored.",
+            "maxLength": 5000000,
+            "pattern": "^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$"
+          },
+          "today": {
+            "type": "string",
+            "description": "The person's current date, so the model can place \"Today\".",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "source": {
+            "type": "string",
+            "description": "Read from an earlier page of the same file; later pages often omit these.",
+            "maxLength": 60
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "holder": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "kind": {
+            "type": "string",
+            "description": "A later page often shows only the table, which does not tell the two statements apart.",
+            "enum": [
+              "BANK_STATEMENT",
+              "CARD_STATEMENT"
+            ]
+          }
+        },
+        "required": [
+          "image",
+          "today"
+        ]
+      },
+      "MatchCandidateDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "description": "Positive amount in minor units.",
+            "example": 25000,
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "description": "When the money moved, in Unix epoch milliseconds.",
+            "example": 1761638400000,
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "description": "Transfer fee in minor units, charged on top of amountMinor. Omitted means 0.",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "example": "Jollibee",
+            "maxLength": 1000
+          },
+          "type": {
+            "enum": [
+              "INCOME",
+              "EXPENSE",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Only PHP is accepted here.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
+          },
+          "file": {
+            "type": "number",
+            "description": "Position of the uploaded file. Rows of one file never match each other.",
+            "minimum": 0,
+            "maximum": 5000
+          }
+        },
+        "required": [
+          "amountMinor",
+          "occurredAtMillis",
+          "title",
+          "type",
+          "currency",
+          "file"
+        ]
+      },
+      "MatchCandidatesDto": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "candidates"
+        ]
+      },
+      "PhpEntryDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "description": "Positive amount in minor units.",
+            "example": 25000,
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "description": "When the money moved, in Unix epoch milliseconds.",
+            "example": 1761638400000,
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "description": "Transfer fee in minor units, charged on top of amountMinor. Omitted means 0.",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "example": "Jollibee",
+            "maxLength": 1000
+          },
+          "type": {
+            "enum": [
+              "INCOME",
+              "EXPENSE",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "description": "Category name as shown in the app.",
+            "example": "Food",
+            "maxLength": 200
+          },
+          "currency": {
+            "type": "string",
+            "description": "Only PHP is accepted here.",
+            "example": "PHP",
+            "enum": [
+              "PHP"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor",
+          "occurredAtMillis",
+          "title",
+          "type",
+          "category",
+          "currency"
+        ]
+      },
+      "ImportRowDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "description": "Stable position in the file's review table, so a repeated save adds nothing.",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`READ` by the model, `MISSED` and typed by hand, or `INVENTED`: not a transaction.",
+            "enum": [
+              "READ",
+              "MISSED",
+              "INVENTED"
+            ]
+          },
+          "fixed": {
+            "type": "array",
+            "description": "Fields corrected in review.",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "date",
+                "title",
+                "amount",
+                "fee",
+                "type",
+                "category"
+              ]
+            }
+          },
+          "entry": {
+            "description": "What to add to the ledger. Required unless the row was invented.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhpEntryDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "row",
+          "outcome",
+          "fixed"
+        ]
+      },
+      "ImportFileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "The bank, app or shop that issued the document.",
+            "example": "GCash",
+            "maxLength": 60
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RECEIPT",
+              "BANK_STATEMENT",
+              "CARD_STATEMENT",
+              "OTHER"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "PDF",
+              "IMAGE"
+            ]
+          },
+          "rows": {
+            "description": "Reviewed rows only. Leave out skipped rows: nobody checked them, so they are not scored.",
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "format",
+          "rows"
+        ]
+      },
+      "SaveImportDto": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFileDto"
+            }
+          }
+        },
+        "required": [
+          "files"
         ]
       },
       "CreateHouseholdDto": {
