@@ -44,7 +44,13 @@ describe('dashboard device actions', () => {
     management.issueAdminToken();
     const [, full, household] = ['primary', 'full', 'household', 'pending'].map((name) => {
       const id = randomUUID();
-      const values = { id, name, appVersion: '[TEST]', tokenHash: id, createdAt: new Date() };
+      const values = {
+        id,
+        name: `[TEST] ${name}`,
+        appVersion: '[TEST]',
+        tokenHash: id,
+        createdAt: new Date(),
+      };
       db.insert(devices).values(values).run();
       if (name === 'primary') service.approve(id);
       return id;
@@ -59,10 +65,10 @@ describe('dashboard device actions', () => {
       }),
     );
     expect(labels).toEqual({
-      primary: ['Primary device'],
-      full: ['Make primary', 'Limit to household only', 'Revoke'],
-      household: ['Revoke'],
-      pending: ['Approve', 'Approve for household only', 'Reject'],
+      '[TEST] primary': ['Primary device'],
+      '[TEST] full': ['Make primary', 'Limit to household only', 'Revoke'],
+      '[TEST] household': ['Revoke'],
+      '[TEST] pending': ['Approve', 'Approve for household only', 'Reject'],
     });
   });
 });

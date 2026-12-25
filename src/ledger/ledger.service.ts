@@ -61,7 +61,8 @@ export class LedgerService implements OnModuleInit {
   /**
    * Gives rows stored before v3 their permanent sync id: the primary device's v1 rows,
    * tombstones included, and manual/webhook entries. Safe to repeat; imported rows are skipped.
-   * A device that already syncs both ways sent its rows itself, so its v1 copies would be duplicates.
+   * A new primary that already syncs both ways keeps its v1 history out of the ledger: rows it
+   * edited since then have new sync ids, so importing the old copies would duplicate them.
    */
   importPrimary(tx: Tx, now = new Date()): void {
     const primary = this.primaryId(tx);

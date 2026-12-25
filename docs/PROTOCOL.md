@@ -312,6 +312,8 @@ Accuracy is `READ` rows with nothing fixed except `category`, divided by all row
 Shared manual/webhook entries use UUIDs, which are also their v3 sync ids. The dashboard, reports
 and `GET /api/v2/ledger` show the one shared ledger that v3 syncs. Histories that devices other
 than the primary uploaded over v1 stay readable under their own token and are not in that ledger.
+Making a device primary adds its v1 history only if the device has not used v3 yet; otherwise rows
+it has edited since would appear twice.
 
 Presence is `recentlySeen` when contact occurred within 120 seconds. It is informational,
 independent of approval, and does not assert an active connection. All UI reports reflect only
