@@ -10,8 +10,14 @@ permissions:
   packages: write
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   image:
     name: Publish multi-arch image
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -55,5 +61,5 @@ jobs:
           build-args: VERSION=${{ steps.meta.outputs.version }}
           provenance: mode=max
           sbom: true
+          # Read main's cache; one written from a tag could not be reused by the next tag.
           cache-from: type=gha
-          cache-to: type=gha,mode=max
