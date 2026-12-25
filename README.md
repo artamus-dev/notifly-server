@@ -179,8 +179,9 @@ Running the command again rotates the token and invalidates the old one. Use HTT
 shared LAN: an administrator token authorizes ledger access and device/integration management.
 
 After enabling administration, **all existing devices need approval**. Their stored data is
-retained. The first approved device is the primary sync device; it cannot be revoked through
-the dashboard, HTTP API, or CLI. Choose it carefully. Every approved device can read,
+retained. The first approved device is the primary sync device and cannot be revoked. If it is
+lost, approve another phone, choose "Make primary" for it (or run `notifly devices primary <id>`),
+then revoke the lost one. Every approved device can read,
 add, edit and delete the whole shared ledger through two-way sync. Until administration is
 enabled there is no approval step, so sync stays upload-only and existing v1 behavior is unchanged.
 

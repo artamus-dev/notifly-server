@@ -188,13 +188,9 @@ describe('notifly server (e2e)', () => {
     expect(await list()).toEqual(rows);
   });
 
-  it('rejects wrong pairing codes', async () => {
+  it('rejects wrong pairing codes and rate-limits the attempts', async () => {
     app.get(PairingService).createCode();
 
-    await pairWithWrongCode().expect(403);
-  });
-
-  it('rate-limits pairing attempts', async () => {
     for (let i = 0; i < 5; i++) await pairWithWrongCode().expect(403);
 
     await pairWithWrongCode().expect(429);

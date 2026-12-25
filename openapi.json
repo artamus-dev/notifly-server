@@ -827,6 +827,34 @@
         ]
       }
     },
+    "/api/v2/admin/devices/{id}/primary": {
+      "post": {
+        "operationId": "ManagementController_makePrimary_v2",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
     "/api/v2/admin/devices/{id}": {
       "delete": {
         "operationId": "ManagementController_revoke_v2",

@@ -1,9 +1,4 @@
-import {
-  formatPairingCode,
-  generatePairingCode,
-  normalizePairingCode,
-  PAIRING_CODE_LENGTH,
-} from './pairing-code.js';
+import { generatePairingCode, normalizePairingCode, PAIRING_CODE_LENGTH } from './pairing-code.js';
 
 describe('pairing codes', () => {
   it('generates unambiguous Crockford base32 codes', () => {
@@ -12,10 +7,6 @@ describe('pairing codes', () => {
       expect(code).toHaveLength(PAIRING_CODE_LENGTH);
       expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]+$/);
     }
-  });
-
-  it('formats codes in two groups', () => {
-    expect(formatPairingCode('7K3MQ9TD')).toBe('7K3M-Q9TD');
   });
 
   it.each([

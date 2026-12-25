@@ -134,6 +134,9 @@ export function openSqlite(file: string, key?: string): Sqlite.Database {
 /**
  * Wraps the connection and applies pending migrations.
  *
+ * Transactions that read before they write pass `{ behavior: 'immediate' }`: the admin CLI writes
+ * from another process, and SQLite refuses to upgrade a read that a commit has made stale.
+ *
  * better-sqlite3 is synchronous, so `db.transaction(fn)` runs to completion without yielding:
  * concurrent requests cannot interleave statements inside another request's transaction.
  * Keep transaction callbacks synchronous (`.run()`, `.get()`, `.all()`, never `await`).

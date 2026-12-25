@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -154,6 +155,49 @@ describe('dashboard and managed ledger (e2e)', () => {
       recentlySeen: true,
     });
     expect(JSON.stringify(overview.body)).not.toContain('tokenHash');
+  });
+  it('lets a phone that is still waiting for approval unpair itself', async () => {
+    const { token } = await pair();
+    const headers = { Authorization: `Bearer ${token}` };
+    await request(http).get('/api/v2/ledger').set(headers).expect(403);
+    await request(http).delete('/api/v1/devices/me').set(headers).expect(204);
+    await request(http).get('/api/v1/devices/me').set(headers).expect(401);
+  });
+  it('moves the primary role to another ledger phone so a lost one can be revoked', async () => {
+    const lost = await primary();
+    const next = await pair();
+    const makePrimary = (id: string) =>
+      request(http).post(`/api/v2/admin/devices/${id}/primary`).set('Authorization', auth());
+    const approve = (access: string) =>
+      request(http)
+        .post(`/api/v2/admin/devices/${next.device.id}/approve`)
+        .set('Authorization', auth())
+        .send({ access });
+
+    await makePrimary(randomUUID()).expect(404);
+    await makePrimary(next.device.id).expect(409);
+    await approve('HOUSEHOLD').expect(201);
+    await makePrimary(next.device.id).expect(409);
+    await approve('LEDGER').expect(201);
+    await request(http)
+      .post(`/api/v2/admin/devices/${next.device.id}/primary`)
+      .set('Authorization', `Bearer ${lost.token}`)
+      .expect(401);
+    await makePrimary(next.device.id).expect(201);
+
+    await request(http)
+      .delete(`/api/v2/admin/devices/${lost.device.id}`)
+      .set('Authorization', auth())
+      .expect(200);
+    await request(http)
+      .get('/api/v2/ledger')
+      .set('Authorization', `Bearer ${lost.token}`)
+      .expect(401);
+    await makePrimary(lost.device.id).expect(404);
+    await request(http)
+      .delete(`/api/v2/admin/devices/${next.device.id}`)
+      .set('Authorization', auth())
+      .expect(409);
   });
   it('lets approved secondary devices create manual entries but never sync over v1', async () => {
     const main = await primary();

@@ -135,26 +135,54 @@ export class DevicesService {
 
   /** The first device approved for the ledger becomes the primary; household approval never does. */
   approve(id: string, access: DeviceAccess = 'LEDGER'): void {
-    this.db.transaction((tx) => {
-      const device = tx.select().from(devices).where(eq(devices.id, id)).get();
-      if (!device || device.revokedAt)
-        throw new NotFoundException('No active device with that id.');
-      if (access === 'HOUSEHOLD' && id === this.primaryId())
-        throw new ConflictException('The primary device keeps its ledger access.');
-      tx.insert(deviceApprovals)
-        .values({ deviceId: id, approvedAt: new Date(), access })
-        .onConflictDoUpdate({
-          target: deviceApprovals.deviceId,
-          set: { approvedAt: new Date(), access },
-        })
-        .run();
-      if (access === 'HOUSEHOLD') return;
-      tx.insert(serverMeta)
-        .values({ key: 'primary_device_id', value: id })
-        .onConflictDoNothing()
-        .run();
-      this.ledger.importPrimary(tx);
-    });
+    this.db.transaction(
+      (tx) => {
+        const device = tx.select().from(devices).where(eq(devices.id, id)).get();
+        if (!device || device.revokedAt)
+          throw new NotFoundException('No active device with that id.');
+        if (access === 'HOUSEHOLD' && id === this.primaryId())
+          throw new ConflictException('The primary device keeps its ledger access.');
+        tx.insert(deviceApprovals)
+          .values({ deviceId: id, approvedAt: new Date(), access })
+          .onConflictDoUpdate({
+            target: deviceApprovals.deviceId,
+            set: { approvedAt: new Date(), access },
+          })
+          .run();
+        if (access === 'HOUSEHOLD') return;
+        tx.insert(serverMeta)
+          .values({ key: 'primary_device_id', value: id })
+          .onConflictDoNothing()
+          .run();
+        this.ledger.importPrimary(tx);
+      },
+      { behavior: 'immediate' },
+    );
+  }
+
+  /** Moves the protected primary role, so a lost primary phone can be revoked afterwards. */
+  makePrimary(id: string): void {
+    this.db.transaction(
+      (tx) => {
+        const device = tx.select().from(devices).where(eq(devices.id, id)).get();
+        if (!device || device.revokedAt)
+          throw new NotFoundException('No active device with that id.');
+        const approval = tx
+          .select()
+          .from(deviceApprovals)
+          .where(eq(deviceApprovals.deviceId, id))
+          .get();
+        if (!approval?.approvedAt || approval.access !== 'LEDGER')
+          throw new ConflictException('Approve this device for the ledger first.');
+        tx.insert(serverMeta)
+          .values({ key: 'primary_device_id', value: id })
+          .onConflictDoUpdate({ target: serverMeta.key, set: { value: id } })
+          .run();
+        this.ledger.importPrimary(tx);
+      },
+      { behavior: 'immediate' },
+    );
+    this.logger.log(`Device ${id} is now the primary device`);
   }
 
   countActive(): number {
@@ -172,7 +200,9 @@ export class DevicesService {
    */
   revoke(id: string, now = new Date()): boolean {
     if (id === this.primaryId())
-      throw new ConflictException('The primary device is protected and cannot be revoked.');
+      throw new ConflictException(
+        'The primary device is protected and cannot be revoked. Make another device primary first.',
+      );
     const result = this.db
       .update(devices)
       .set({ revokedAt: now })

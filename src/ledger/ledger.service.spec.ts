@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Database } from '../database/database.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { devices, ledgerEntries, serverMeta, syncRows, transactions } from '../database/schema.js';
+import { createDatabase, openSqlite, type Database } from '../database/database.js';
 import { createTestDatabase } from '../database/testing.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { ManagementService } from '../management/management.service.js';
@@ -194,6 +197,34 @@ describe('LedgerService', () => {
       expect(feed(b).rows.map((r) => r.ownTransactionId)).toEqual([null, null]);
     });
 
+    it('imports the old v1 rows of a new primary only if it never synced both ways', () => {
+      const service = new DevicesService(db, ledger);
+      new ManagementService(db, service, ledger).issueAdminToken();
+      const old = (device: string) =>
+        db
+          .insert(transactions)
+          .values({
+            ...tx(),
+            deviceId: device,
+            localId: 1,
+            lastChangeId: 1,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .run();
+      const c = addDevice();
+      for (const device of [a, b, c]) old(device);
+      for (const device of [a, b, c]) service.approve(device);
+      expect(feed(a).rows).toHaveLength(1);
+
+      service.requireTwoWay(b);
+      service.makePrimary(b);
+      ledger.onModuleInit();
+      expect(feed(a).rows).toHaveLength(1);
+      service.makePrimary(c);
+      expect(feed(c).rows.map((r) => r.ownTransactionId)).toEqual([null, 1]);
+    });
+
     it('mirrors v1 uploads without a new revision for a retry', () => {
       makePrimary(a);
       send(1, 7, tx());
@@ -234,5 +265,35 @@ describe('LedgerService', () => {
       expect(management.addEntry('admin', entry)).toEqual({ id, duplicate: true });
       expect(management.ledger()).toEqual([]);
     });
+  });
+
+  it('keeps the admin CLI from writing between the reads and writes of a sync', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'notifly-lock-'));
+    const [server, cli] = [1, 2].map(() => openSqlite(join(dir, 'notifly.db'), 'k'.repeat(40)));
+    try {
+      db = createDatabase(server!);
+      ledger = new LedgerService(db);
+      const device = addDevice();
+      cli!.pragma('busy_timeout = 0');
+      let blocked: unknown;
+      const transaction = {
+        ...tx(),
+        // Read after the ledger was queried and before the row is written.
+        get title() {
+          try {
+            cli!.prepare("INSERT INTO server_meta VALUES ('test', '[TEST]')").run();
+          } catch (error) {
+            blocked = error;
+          }
+          return '[TEST] Lunch';
+        },
+      };
+      expect(one(device, put(1, randomUUID(), 0, transaction)).outcome).toBe('APPLIED');
+      expect(String(blocked)).toContain('locked');
+    } finally {
+      server!.close();
+      cli!.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

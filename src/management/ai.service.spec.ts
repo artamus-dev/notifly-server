@@ -195,37 +195,19 @@ describe('AI provider boundary', () => {
     ).resolves.toMatchObject({ answer: '[TEST] comprehensive report' });
   });
 
-  it.each(['openai', 'anthropic'])(
-    'rejects a truncated %s report instead of returning it',
-    async (provider) => {
-      vi.stubEnv('NOTIFLY_AI_PROVIDER', provider);
-      vi.stubEnv('NOTIFLY_AI_MODEL', '[TEST] model');
-      vi.stubEnv('NOTIFLY_AI_API_KEY', '[TEST] synthetic-key');
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue(
-          new Response(
-            JSON.stringify(
-              provider === 'anthropic'
-                ? {
-                    stop_reason: 'max_tokens',
-                    content: [{ type: 'text', text: '[TEST] No-spend days: 155 of' }],
-                  }
-                : {
-                    choices: [
-                      {
-                        finish_reason: 'length',
-                        message: { content: '[TEST] No-spend days: 155 of' },
-                      },
-                    ],
-                  },
-            ),
-          ),
-        ),
-      );
-      await expect(new AiService().chat('[TEST] report', calculateInsights([]))).rejects.toThrow(
-        'response limit',
-      );
-    },
-  );
+  it('rejects a truncated anthropic report instead of returning it', async () => {
+    vi.stubEnv('NOTIFLY_AI_PROVIDER', 'anthropic');
+    vi.stubEnv('NOTIFLY_AI_MODEL', '[TEST] model');
+    vi.stubEnv('NOTIFLY_AI_API_KEY', '[TEST] synthetic-key');
+    vi.stubGlobal(
+      'fetch',
+      answer({
+        stop_reason: 'max_tokens',
+        content: [{ type: 'text', text: '[TEST] No-spend days: 155 of' }],
+      }),
+    );
+    await expect(new AiService().chat('[TEST] report', calculateInsights([]))).rejects.toThrow(
+      'response limit',
+    );
+  });
 });

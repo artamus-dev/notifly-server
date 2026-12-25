@@ -72,6 +72,12 @@ export class ManagementController {
     return { approved: true };
   }
 
+  @Post('devices/:id/primary')
+  makePrimary(@Param('id') id: string) {
+    this.devices.makePrimary(id);
+    return { primary: true };
+  }
+
   @Delete('devices/:id')
   revoke(@Param('id') id: string) {
     return { revoked: this.devices.revoke(id) };

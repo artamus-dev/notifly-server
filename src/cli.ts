@@ -21,6 +21,7 @@ Commands:
   pair                   Create a one-time code to pair the notifly app
   devices                List paired devices
   devices revoke <id>    Stop a device from syncing (its synced data is kept)
+  devices primary <id>   Make another approved device the primary, e.g. before revoking a lost one
   households             List household ledgers and their members (no transactions)
   households transfer <household id> <member id>
                          Make a full member the owner when the owner lost every phone
@@ -101,6 +102,11 @@ async function run(args: string[]): Promise<number> {
       }
       console.error(`No active device with id ${argument}. Run \`notifly devices\` to list them.`);
       return 1;
+    }
+    if (command === 'devices' && subcommand === 'primary' && argument) {
+      app.get(DevicesService).makePrimary(argument);
+      console.log(`${argument} is now the primary device. The previous one can be revoked.`);
+      return 0;
     }
     if (command === 'households' && (!subcommand || subcommand === 'list')) {
       const rows = app.get(HouseholdsService).listForAdministrator();

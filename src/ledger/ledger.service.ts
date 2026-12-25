@@ -3,6 +3,7 @@ import { and, asc, eq, gt, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { InjectDatabase, type Database } from '../database/database.js';
 import {
+  devices,
   ledgerEntries,
   serverMeta,
   syncChanges,
@@ -54,16 +55,19 @@ export class LedgerService implements OnModuleInit {
   constructor(@InjectDatabase() private readonly db: Database) {}
 
   onModuleInit(): void {
-    this.db.transaction((tx) => this.importPrimary(tx));
+    this.db.transaction((tx) => this.importPrimary(tx), { behavior: 'immediate' });
   }
 
   /**
    * Gives rows stored before v3 their permanent sync id: the primary device's v1 rows,
    * tombstones included, and manual/webhook entries. Safe to repeat; imported rows are skipped.
+   * A new primary that already syncs both ways keeps its v1 history out of the ledger: rows it
+   * edited since then have new sync ids, so importing the old copies would duplicate them.
    */
   importPrimary(tx: Tx, now = new Date()): void {
     const primary = this.primaryId(tx);
     if (!primary) return;
+    const twoWay = tx.select().from(devices).where(eq(devices.id, primary)).get()?.twoWaySince;
     const known = new Set(
       tx
         .select({ id: syncRows.originLocalId })
@@ -72,12 +76,15 @@ export class LedgerService implements OnModuleInit {
         .all()
         .map((r) => r.id),
     );
-    for (const row of tx
-      .select()
-      .from(transactions)
-      .where(eq(transactions.deviceId, primary))
-      .orderBy(asc(transactions.localId))
-      .all()) {
+    const v1Rows = twoWay
+      ? []
+      : tx
+          .select()
+          .from(transactions)
+          .where(eq(transactions.deviceId, primary))
+          .orderBy(asc(transactions.localId))
+          .all();
+    for (const row of v1Rows) {
       if (known.has(row.localId)) continue;
       const { title, amountMinor, currency, type, category, occurredAtMillis, feeMinor } = row;
       tx.insert(syncRows)
@@ -216,8 +223,9 @@ export class LedgerService implements OnModuleInit {
     changes: readonly TwoWayChangeDto[],
     now = new Date(),
   ): TwoWayResultDto[] {
-    const results = this.db.transaction((tx) =>
-      changes.map((change) => this.applyOne(tx, deviceId, change, now)),
+    const results = this.db.transaction(
+      (tx) => changes.map((change) => this.applyOne(tx, deviceId, change, now)),
+      { behavior: 'immediate' },
     );
     const applied = results.filter((r) => r.outcome === TwoWayOutcome.APPLIED).length;
     this.logger.log(
