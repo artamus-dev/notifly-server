@@ -41,51 +41,53 @@ export class TransactionsService {
     changes: readonly TransactionChangeDto[],
     now = new Date(),
   ): ChangeResultDto[] {
-    const results = this.db.transaction((tx) =>
-      changes.map(({ changeId, transactionId, operation, transaction }): ChangeResultDto => {
-        const key = and(
-          eq(transactions.deviceId, deviceId),
-          eq(transactions.localId, transactionId),
-        );
-        const stored = tx
-          .select({ lastChangeId: transactions.lastChangeId })
-          .from(transactions)
-          .where(key)
-          .get();
-        if (stored && stored.lastChangeId > changeId) {
-          return { changeId, transactionId, outcome: ChangeOutcome.SUPERSEDED };
-        }
+    const results = this.db.transaction(
+      (tx) =>
+        changes.map(({ changeId, transactionId, operation, transaction }): ChangeResultDto => {
+          const key = and(
+            eq(transactions.deviceId, deviceId),
+            eq(transactions.localId, transactionId),
+          );
+          const stored = tx
+            .select({ lastChangeId: transactions.lastChangeId })
+            .from(transactions)
+            .where(key)
+            .get();
+          if (stored && stored.lastChangeId > changeId) {
+            return { changeId, transactionId, outcome: ChangeOutcome.SUPERSEDED };
+          }
 
-        const values =
-          operation === ChangeOperation.UPSERT && transaction
-            ? {
-                title: transaction.title,
-                amountMinor: transaction.amountMinor,
-                currency: transaction.currency,
-                type: transaction.type,
-                category: transaction.category,
-                occurredAtMillis: transaction.occurredAtMillis,
-                feeMinor: transaction.feeMinor,
-                deletedAt: null,
-              }
-            : { ...TOMBSTONE, deletedAt: now };
-        tx.insert(transactions)
-          .values({
-            deviceId,
-            localId: transactionId,
-            lastChangeId: changeId,
-            ...values,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [transactions.deviceId, transactions.localId],
-            set: { lastChangeId: changeId, ...values, updatedAt: now },
-          })
-          .run();
-        this.ledger.mirrorV1(tx, deviceId, transactionId, changeId, transaction ?? null, now);
-        return { changeId, transactionId, outcome: ChangeOutcome.APPLIED };
-      }),
+          const values =
+            operation === ChangeOperation.UPSERT && transaction
+              ? {
+                  title: transaction.title,
+                  amountMinor: transaction.amountMinor,
+                  currency: transaction.currency,
+                  type: transaction.type,
+                  category: transaction.category,
+                  occurredAtMillis: transaction.occurredAtMillis,
+                  feeMinor: transaction.feeMinor,
+                  deletedAt: null,
+                }
+              : { ...TOMBSTONE, deletedAt: now };
+          tx.insert(transactions)
+            .values({
+              deviceId,
+              localId: transactionId,
+              lastChangeId: changeId,
+              ...values,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [transactions.deviceId, transactions.localId],
+              set: { lastChangeId: changeId, ...values, updatedAt: now },
+            })
+            .run();
+          this.ledger.mirrorV1(tx, deviceId, transactionId, changeId, transaction ?? null, now);
+          return { changeId, transactionId, outcome: ChangeOutcome.APPLIED };
+        }),
+      { behavior: 'immediate' },
     );
 
     const superseded = results.filter((r) => r.outcome === ChangeOutcome.SUPERSEDED).length;

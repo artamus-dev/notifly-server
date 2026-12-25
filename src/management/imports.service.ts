@@ -52,23 +52,26 @@ export class ImportsService {
   /** Adds the reviewed entries and scores their files, all or nothing. */
   save({ files }: SaveImportDto, now = new Date()) {
     const model = this.ai.config().model;
-    const added = this.db.transaction((tx) => {
-      let count = 0;
-      for (const file of files) {
-        for (const { row, outcome, entry } of file.rows) {
-          if (outcome === 'INVENTED') continue;
-          if (!entry) throw new BadRequestException('A reviewed row has no transaction.');
-          const eventId = `import-${file.id}-${row}`;
-          if (!this.management.addEntry('admin', { ...entry, eventId }).duplicate) count++;
+    const added = this.db.transaction(
+      (tx) => {
+        let count = 0;
+        for (const file of files) {
+          for (const { row, outcome, entry } of file.rows) {
+            if (outcome === 'INVENTED') continue;
+            if (!entry) throw new BadRequestException('A reviewed row has no transaction.');
+            const eventId = `import-${file.id}-${row}`;
+            if (!this.management.addEntry('admin', { ...entry, eventId }).duplicate) count++;
+          }
+          if (file.rows.length)
+            tx.insert(importScores)
+              .values({ ...score(file), model, createdAt: now })
+              .onConflictDoNothing()
+              .run();
         }
-        if (file.rows.length)
-          tx.insert(importScores)
-            .values({ ...score(file), model, createdAt: now })
-            .onConflictDoNothing()
-            .run();
-      }
-      return count;
-    });
+        return count;
+      },
+      { behavior: 'immediate' },
+    );
     this.logger.log(`Imported ${added} ledger entries from ${files.length} file(s)`);
     return { added };
   }

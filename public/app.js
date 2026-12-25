@@ -293,7 +293,9 @@ async function approve(device, access = 'LEDGER') {
   if (
     access === 'LEDGER' &&
     !state.overview.devices.some((d) => d.primary) &&
-    !confirm(`Make ${device.name} the primary device? The primary device cannot be revoked.`)
+    !confirm(
+      `Make ${device.name} the primary device? It cannot be revoked until you make another device primary.`,
+    )
   )
     return;
   await api(`devices/${device.id}/approve`, { method: 'POST', body: { access } });
@@ -333,7 +335,24 @@ function deviceActions(device) {
     device.status === 'pending'
       ? action('Approve for household only', () => approve(device, 'HOUSEHOLD'), 'secondary')
       : null,
-    device.status === 'linked' && device.permission === 'manual'
+    device.permission === 'sync' && device.status === 'linked' && !device.primary
+      ? action(
+          'Make primary',
+          async () => {
+            if (
+              !confirm(
+                `Make ${device.name} the primary device? The current primary keeps its access until you revoke it.`,
+              )
+            )
+              return;
+            await api(`devices/${device.id}/primary`, { method: 'POST' });
+            notice(`${device.name} is now the primary device.`);
+            await render();
+          },
+          'secondary',
+        )
+      : null,
+    device.permission === 'sync' && device.status === 'linked' && !device.primary
       ? action(
           'Limit to household only',
           async () => {
@@ -555,7 +574,7 @@ async function devicesPage(view) {
       ? el(
           'p',
           { class: 'hint' },
-          'This is the primary device. Its access cannot be revoked through the dashboard, API, or CLI.',
+          'This is the primary device. To revoke it, first make another approved device primary.',
         )
       : selected.status === 'pending'
         ? el(

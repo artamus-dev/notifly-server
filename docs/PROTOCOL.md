@@ -232,7 +232,8 @@ until it is `null`. `limit` is 1–500.
 ## 5. Unpairing
 
 `DELETE /api/v1/devices/me` → `204`. The token stops working immediately; synced data stays on
-the server. The owner can also revoke a device with `notifly devices revoke <id>`.
+the server. A device still waiting for approval can unpair too. The owner can also revoke a device
+with `notifly devices revoke <id>`.
 
 ## 6. Dashboard administration and shared ledger (v2)
 
@@ -242,8 +243,8 @@ The v2 routes add administration, incoming webhooks, shared manual entries, and 
 `notifly admin-token` enables managed access and issues/rotates the administrator credential.
 Existing device approvals are initially pending; stored transaction data is not deleted.
 Without an administrator credential configured, legacy v1 behavior is preserved. In managed
-mode a paired device can inspect `/api/v1/devices/me` while waiting, but ledger access requires
-approval. Only the first approved (primary) device may use `/api/v1/sync/changes`; secondary
+mode a paired device can inspect or `DELETE` `/api/v1/devices/me` while waiting, but ledger access requires
+approval. Only the primary device (the first approved, unless the administrator moves the role) may use `/api/v1/sync/changes`; secondary
 attempts return 403. Every device approved for the ledger may use [two-way sync (v3)](#8-two-way-sync-v3). All revocation paths return 409 for the primary device.
 
 The pairing-code response includes `fingerprint`: the certificate fingerprint in display form
@@ -258,6 +259,7 @@ webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 | GET /api/v2/admin                      | Server identity and device approval, role and recent-contact state                                                                                                               |
 | POST /api/v2/admin/pairing-code        | Issue a one-time app pairing code; response includes `fingerprint`                                                                                                               |
 | POST /api/v2/admin/devices/:id/approve | Approve; the first ledger approval establishes the protected primary. Optional body `{ "access": "HOUSEHOLD" }` limits the device to [household routes](#7-household-ledgers-v2) |
+| POST /api/v2/admin/devices/:id/primary | Make another device primary; it must be approved for the ledger (else 409). The previous primary keeps its access until revoked                                                  |
 | DELETE /api/v2/admin/devices/:id       | Revoke secondary/pending device; keep ledger data                                                                                                                                |
 | GET /api/v2/admin/webhooks             | List integrations without credentials or credential hashes                                                                                                                       |
 | POST /api/v2/admin/webhooks            | `{ "name": "…" }`; return credential and endpoint once                                                                                                                           |

@@ -95,7 +95,8 @@ before accepting a browser warning, since an intercepted admin token controls th
 
 Enabling administration explicitly switches existing devices to pending approval without
 deleting stored data. The first approval for the ledger pins the primary device; service-level checks block its
-revocation by dashboard, device self-unpairing and CLI. Over v1 only the primary may upload. Over v3 every
+revocation by dashboard, device self-unpairing and CLI. Only an administrator (dashboard, API or CLI) can move that
+role to another device approved for the ledger; the previous primary can then be revoked. Over v1 only the primary may upload. Over v3 every
 device approved for the ledger may read, add, edit and delete the whole ledger, so approving a device for it
 grants full access; a device approved for households only has none. Pending/revoked devices cannot sync, and
 v3 is refused on a server without an administrator credential because it has no approval step. Presence is
@@ -146,8 +147,8 @@ container could receive the pages, but they would already control the server.
 
 Residual risks: an administrator or compromised host can read the ledger; a stolen administrator
 credential remains valid until rotation; external models can make unsupported claims or retain
-submitted data according to their own policies. A primary-device recovery/transfer workflow is
-not implemented; do not directly modify production database state to bypass the invariant.
+submitted data according to their own policies. A lost primary phone keeps full ledger
+access until the administrator makes another phone primary and revokes the lost one.
 
 ### Household ledgers
 

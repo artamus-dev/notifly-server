@@ -22,13 +22,20 @@ export class ServerIdentityService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.id = this.db.transaction((tx) => {
-      const existing = tx.select().from(serverMeta).where(eq(serverMeta.key, SERVER_ID_KEY)).get();
-      if (existing) return existing.value;
-      const id = randomUUID();
-      tx.insert(serverMeta).values({ key: SERVER_ID_KEY, value: id }).run();
-      return id;
-    });
+    this.id = this.db.transaction(
+      (tx) => {
+        const existing = tx
+          .select()
+          .from(serverMeta)
+          .where(eq(serverMeta.key, SERVER_ID_KEY))
+          .get();
+        if (existing) return existing.value;
+        const id = randomUUID();
+        tx.insert(serverMeta).values({ key: SERVER_ID_KEY, value: id }).run();
+        return id;
+      },
+      { behavior: 'immediate' },
+    );
   }
 
   get serverId(): string {

@@ -115,77 +115,83 @@ export class ManagementService {
   }
 
   receiveWebhook(id: string, token: string, body: ManualEntryDto) {
-    return this.db.transaction((tx) => {
-      const hook = tx
-        .select()
-        .from(webhooks)
-        .where(
-          and(
-            eq(webhooks.id, id),
-            eq(webhooks.tokenHash, hashSecret(token)),
-            isNull(webhooks.revokedAt),
-          ),
-        )
-        .get();
-      if (!hook || !/^nfw_[A-Za-z0-9_-]{43}$/.test(token))
-        throw new UnauthorizedException('A valid webhook credential is required.');
-      const result = this.addEntry(`webhook:${id}`, body);
-      tx.update(webhooks).set({ lastSeenAt: new Date() }).where(eq(webhooks.id, id)).run();
-      return result;
-    });
+    return this.db.transaction(
+      (tx) => {
+        const hook = tx
+          .select()
+          .from(webhooks)
+          .where(
+            and(
+              eq(webhooks.id, id),
+              eq(webhooks.tokenHash, hashSecret(token)),
+              isNull(webhooks.revokedAt),
+            ),
+          )
+          .get();
+        if (!hook || !/^nfw_[A-Za-z0-9_-]{43}$/.test(token))
+          throw new UnauthorizedException('A valid webhook credential is required.');
+        const result = this.addEntry(`webhook:${id}`, body);
+        tx.update(webhooks).set({ lastSeenAt: new Date() }).where(eq(webhooks.id, id)).run();
+        return result;
+      },
+      { behavior: 'immediate' },
+    );
   }
 
   addEntry(sourceId: string, body: ManualEntryDto) {
-    return this.db.transaction((tx) => {
-      const primaryDeviceId = this.devicesService.primaryId();
-      if (!primaryDeviceId)
-        throw new ConflictException('Approve a primary device before creating ledger entries.');
-      const existing = tx
-        .select()
-        .from(ledgerEntries)
-        .where(and(eq(ledgerEntries.sourceId, sourceId), eq(ledgerEntries.eventId, body.eventId)))
-        .get();
-      // A deleted entry keeps no values to compare; its retry must not bring it back.
-      if (existing?.deletedAt) return { id: existing.id, duplicate: true };
-      if (existing) {
-        const same = [
-          'title',
-          'amountMinor',
-          'currency',
-          'type',
-          'category',
-          'occurredAtMillis',
-          'feeMinor',
-        ].every(
-          (key) => existing[key as keyof typeof existing] === body[key as keyof ManualEntryDto],
-        );
-        if (!same)
-          throw new ConflictException(
-            'This eventId was already used for different transaction data.',
+    return this.db.transaction(
+      (tx) => {
+        const primaryDeviceId = this.devicesService.primaryId();
+        if (!primaryDeviceId)
+          throw new ConflictException('Approve a primary device before creating ledger entries.');
+        const existing = tx
+          .select()
+          .from(ledgerEntries)
+          .where(and(eq(ledgerEntries.sourceId, sourceId), eq(ledgerEntries.eventId, body.eventId)))
+          .get();
+        // A deleted entry keeps no values to compare; its retry must not bring it back.
+        if (existing?.deletedAt) return { id: existing.id, duplicate: true };
+        if (existing) {
+          const same = [
+            'title',
+            'amountMinor',
+            'currency',
+            'type',
+            'category',
+            'occurredAtMillis',
+            'feeMinor',
+          ].every(
+            (key) => existing[key as keyof typeof existing] === body[key as keyof ManualEntryDto],
           );
-        return { id: existing.id, duplicate: true };
-      }
-      const id = randomUUID();
-      const createdAt = new Date();
-      tx.insert(ledgerEntries)
-        .values({
-          id,
-          primaryDeviceId,
-          sourceId,
-          eventId: body.eventId,
-          title: body.title,
-          amountMinor: body.amountMinor,
-          currency: body.currency,
-          type: body.type,
-          category: body.category,
-          occurredAtMillis: body.occurredAtMillis,
-          feeMinor: body.feeMinor,
-          createdAt,
-        })
-        .run();
-      this.ledgerService.addEntry(tx, id, sourceId, body, createdAt);
-      return { id, duplicate: false };
-    });
+          if (!same)
+            throw new ConflictException(
+              'This eventId was already used for different transaction data.',
+            );
+          return { id: existing.id, duplicate: true };
+        }
+        const id = randomUUID();
+        const createdAt = new Date();
+        tx.insert(ledgerEntries)
+          .values({
+            id,
+            primaryDeviceId,
+            sourceId,
+            eventId: body.eventId,
+            title: body.title,
+            amountMinor: body.amountMinor,
+            currency: body.currency,
+            type: body.type,
+            category: body.category,
+            occurredAtMillis: body.occurredAtMillis,
+            feeMinor: body.feeMinor,
+            createdAt,
+          })
+          .run();
+        this.ledgerService.addEntry(tx, id, sourceId, body, createdAt);
+        return { id, duplicate: false };
+      },
+      { behavior: 'immediate' },
+    );
   }
 
   ledger(): LedgerItem[] {
