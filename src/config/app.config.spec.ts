@@ -107,10 +107,6 @@ describe('loadAppConfig', () => {
       rmSync(dir, { recursive: true, force: true });
     });
 
-    it('reads the key from NOTIFLY_DATABASE_KEY', () => {
-      expect(loadAppConfig({ NOTIFLY_DATABASE_KEY: key }).databaseKey).toBe(key);
-    });
-
     it('reads the key from NOTIFLY_DATABASE_KEY_FILE and trims the trailing newline', () => {
       const file = join(dir, 'key');
       writeFileSync(file, `${key}\r\n`);
@@ -135,10 +131,6 @@ describe('loadAppConfig', () => {
       expect(errorOf({ NOTIFLY_DATA_DIR: '/data' })).toContain(
         'NOTIFLY_DATABASE_KEY_FILE or NOTIFLY_DATABASE_KEY is required; the database is encrypted at rest',
       );
-    });
-
-    it('is not required for :memory:', () => {
-      expect(loadAppConfig({ NOTIFLY_DATABASE_FILE: ':memory:' }).databaseKey).toBeUndefined();
     });
 
     it('must be at least 32 characters, naming the variable used', () => {

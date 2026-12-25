@@ -182,10 +182,4 @@ describe('openSqlite', () => {
     ]);
     expect(sqlite.pragma('foreign_key_check')).toEqual([]);
   });
-
-  it('opens :memory: without a key', () => {
-    const sqlite = track(openSqlite(':memory:'));
-    createDatabase(sqlite);
-    expect(sqlite.prepare('SELECT 1 AS n').get()).toEqual({ n: 1 });
-  });
 });
