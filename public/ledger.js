@@ -14,8 +14,11 @@ function ledgerState() {
     items: [],
     selected: new Set(),
     editor: null,
-    /** The last deletion. The server erased the details, so only this tab can restore them. */
-    undo: null,
+    /**
+     * The last deletion. The server erased the details, so only this tab can restore them.
+     * `revision` is null when the reply was lost.
+     */
+    undo: [],
     show: () => {},
   });
 }
@@ -149,6 +152,8 @@ async function changeEntries(items, entryFor, done, note = '') {
   const applied = results.filter((result) => result.outcome === 'APPLIED');
   const refused = new Set(results.filter((r) => r.outcome !== 'APPLIED').map((r) => r.id));
   const skipped = items.filter((item) => refused.has(item.id));
+  const answered = new Set(results.map((result) => result.id));
+  const unanswered = items.filter((item) => !answered.has(item.id));
   const chosen = ledgerState();
   chosen.selected = refused;
   const report = () => {
@@ -163,7 +168,7 @@ async function changeEntries(items, entryFor, done, note = '') {
     if (error) parts.push(`Stopped before the rest, so check them. ${error.message}`);
     notice(parts.filter(Boolean).join(' '), Boolean(error || skipped.length));
   };
-  return { applied, report };
+  return { applied, unanswered, report };
 }
 async function deleteEntries(items) {
   const what = items.length === 1 ? `“${items[0].title}”` : entries(items.length);
@@ -174,28 +179,40 @@ async function deleteEntries(items) {
   )
     return;
   const chosen = ledgerState();
-  const { applied, report } = await changeEntries(items, () => null, 'Deleted');
-  if (applied.length) {
-    const byId = new Map(items.map((item) => [item.id, item]));
-    chosen.undo = applied.map(({ id, revision }) => ({
-      id,
-      revision,
-      entry: toLedgerEntry(byId.get(id)),
-    }));
-    if (applied.some(({ id }) => id === chosen.editor?.id)) chosen.editor = null;
-  }
+  const { applied, unanswered, report } = await changeEntries(items, () => null, 'Deleted');
+  const byId = new Map(items.map((item) => [item.id, item]));
+  chosen.undo = [
+    // Nothing confirmed, so the deletion before this one may still be the last.
+    ...(applied.length ? [] : chosen.undo),
+    ...applied.map(({ id, revision }) => ({ item: byId.get(id), revision })),
+    ...unanswered.map((item) => ({ item, revision: null })),
+  ];
+  if (applied.some(({ id }) => id === chosen.editor?.id)) chosen.editor = null;
   await render();
   report();
 }
 async function undoDelete() {
   const chosen = ledgerState();
-  const { results, error } = await sendEdits(chosen.undo);
+  const total = chosen.undo.length;
+  // Repeating a deletion whose reply was lost only tells its version.
+  const asked = await sendEdits(
+    chosen.undo
+      .filter(({ revision }) => !revision)
+      .map(({ item }) => ({ id: item.id, revision: item.revision, entry: null })),
+  );
+  if (asked.error) throw asked.error;
+  const told = new Map(asked.results.map((result) => [result.id, result]));
+  const known = chosen.undo
+    .filter(({ item, revision }) => revision || told.get(item.id).outcome === 'APPLIED')
+    .map(({ item, revision }) => ({ item, revision: revision ?? told.get(item.id).revision }));
+  const { results, error } = await sendEdits(
+    known.map(({ item, revision }) => ({ id: item.id, revision, entry: toLedgerEntry(item) })),
+  );
   const answered = new Set(results.map((result) => result.id));
-  const left = chosen.undo.filter((change) => !answered.has(change.id));
-  chosen.undo = left.length ? left : null;
+  chosen.undo = known.filter(({ item }) => !answered.has(item.id));
   const restored = results.filter((result) => result.outcome === 'APPLIED').length;
+  const changed = total - chosen.undo.length - restored;
   await render();
-  const changed = results.length - restored;
   notice(
     [
       `Restored ${entries(restored)}.`,
@@ -380,6 +397,8 @@ function openEditor(item) {
   let base = item;
   const fields = entryFields('edit', item, item);
   const conflict = el('div', { role: 'status' });
+  // The owner may have moved on to another entry before a save is answered.
+  const isOpen = () => chosen.editor?.node === form;
   const close = () => {
     chosen.editor = null;
     chosen.show();
@@ -391,14 +410,19 @@ function openEditor(item) {
     ]);
     if (error) throw error;
     const [{ outcome }] = results;
-    if (outcome === 'APPLIED') chosen.editor = null;
+    const open = isOpen();
+    if (open && outcome === 'APPLIED') chosen.editor = null;
     await render();
     if (outcome === 'APPLIED') {
       notice('Changes saved.');
-      document.getElementById(`edit-${item.id}`)?.focus({ preventScroll: true });
+      if (open) document.getElementById(`edit-${item.id}`)?.focus({ preventScroll: true });
       return;
     }
     const current = chosen.items.find((other) => other.id === item.id);
+    if (!isOpen()) {
+      notice(`Your changes to “${item.title}” were not saved. It changed elsewhere.`, true);
+      return;
+    }
     if (!current || current.locked) {
       chosen.editor = null;
       chosen.show();
@@ -452,10 +476,11 @@ function openEditor(item) {
       action('Delete', () => deleteEntries([base]), 'danger'),
     ),
   );
+  const editor = { id: item.id, node: form, dirty: false };
   form.addEventListener('input', () => {
-    chosen.editor.dirty = true;
+    editor.dirty = true;
   });
-  chosen.editor = { id: item.id, node: form, dirty: false };
+  chosen.editor = editor;
   chosen.show();
   $('#edit-title').focus();
 }
@@ -601,18 +626,18 @@ globalThis.ledgerPage = async (view) => {
   const chosen = ledgerState();
   const { filters } = chosen;
   chosen.items = items;
-  const selectable = new Set(items.filter((item) => !item.locked).map((item) => item.id));
-  chosen.selected = new Set([...chosen.selected].filter((id) => selectable.has(id)));
+  const present = new Set(items.map((item) => item.id));
+  chosen.undo = chosen.undo.filter(({ item }) => !present.has(item.id));
   const categories = sorted(items.map((item) => item.category));
   const accounts = sorted(items.flatMap(accountsOf).filter(Boolean));
-  const locked = items.length - selectable.size;
+  const locked = items.filter((item) => item.locked).length;
   view.append(
     draft('manual', () => addPanel()),
     suggestions('ledger-categories', categories),
     suggestions('ledger-accounts', accounts),
     heading('Your ledger', `${entries(items.length)} in total.`),
   );
-  if (chosen.undo)
+  if (chosen.undo.length)
     view.append(
       el(
         'div',
@@ -646,7 +671,6 @@ globalThis.ledgerPage = async (view) => {
   const change = (name, value) => {
     filters[name] = value;
     chosen.limit = LEDGER_PAGE;
-    // Nothing out of sight may be changed.
     chosen.selected.clear();
     chosen.show();
   };
@@ -715,6 +739,9 @@ globalThis.ledgerPage = async (view) => {
   });
   chosen.show = () => {
     matching = items.filter((item) => matchesFilters(item, filters));
+    // Nothing the filters hide may be changed.
+    const open = new Set(matching.filter((item) => !item.locked).map((item) => item.id));
+    chosen.selected = new Set([...chosen.selected].filter((id) => open.has(id)));
     const filtered = Object.values(filters).some(Boolean);
     clear.hidden = !filtered;
     allLabel.hidden = exporter.hidden = !matching.length;
@@ -725,10 +752,12 @@ globalThis.ledgerPage = async (view) => {
         el('span', {}, 'Out ', el('strong', {}, money(total.out, total.currency))),
       ]),
     );
-    const shown = matching.slice(0, chosen.limit);
+    const shown = new Set(matching.slice(0, chosen.limit));
+    // The entry being edited stays, so its unsaved changes are never out of sight.
+    const rows = items.filter((item) => shown.has(item) || item.id === chosen.editor?.id);
     results.replaceChildren(
-      matching.length
-        ? ledgerTable(chosen, shown, update)
+      rows.length
+        ? ledgerTable(chosen, rows, update)
         : empty(
             'No entries match these filters.',
             filters.from && filters.to && filters.from > filters.to
@@ -736,7 +765,7 @@ globalThis.ledgerPage = async (view) => {
               : 'Change a filter, or clear them all.',
           ),
     );
-    if (matching.length > shown.length) {
+    if (matching.length > shown.size) {
       const more = action(
         'Show more',
         () => {
@@ -754,7 +783,7 @@ globalThis.ledgerPage = async (view) => {
         el(
           'div',
           { class: 'form-footer' },
-          el('span', { class: 'muted' }, `Showing ${shown.length} of ${matching.length}.`),
+          el('span', { class: 'muted' }, `Showing ${shown.size} of ${matching.length}.`),
           more,
         ),
       );
@@ -791,5 +820,8 @@ globalThis.ledgerPage = async (view) => {
     el('div', { class: 'ledger-bar' }, allLabel, summary, exporter),
     el('div', { class: 'ledger-results' }, bulk.node, results),
   );
+  // Moving the editor drops its focus, which render() restores.
+  if (chosen.editor?.node.contains(document.activeElement))
+    state.focused = document.activeElement.id;
   chosen.show();
 };

@@ -10,7 +10,7 @@ import { hashSecret } from '../auth/secrets.js';
 import { InjectDatabase, type Database } from '../database/database.js';
 import { devices, ledgerEntries, serverMeta, syncRows, webhooks } from '../database/schema.js';
 import { DevicesService } from '../devices/devices.service.js';
-import { LedgerService } from '../ledger/ledger.service.js';
+import { accountNames, LedgerService } from '../ledger/ledger.service.js';
 import type { ManualEntryDto, OwnerEntryDto } from './management.dto.js';
 
 export interface LedgerItem {
@@ -165,7 +165,14 @@ export class ManagementService {
           ].every(
             (key) => existing[key as keyof typeof existing] === body[key as keyof ManualEntryDto],
           );
-          if (!same)
+          // Only the ledger row has the names, and only until its first change are they the added ones.
+          const row = tx.select().from(syncRows).where(eq(syncRows.syncId, existing.id)).get();
+          const names = accountNames(body);
+          const renamed =
+            row &&
+            row.updatedAt.getTime() === row.createdAt.getTime() &&
+            (row.accountName !== names.accountName || row.toAccountName !== names.toAccountName);
+          if (!same || renamed)
             throw new ConflictException(
               'This eventId was already used for different transaction data.',
             );

@@ -341,6 +341,13 @@ describe('LedgerService', () => {
       expect(feed(b).headRevision).toBe(3);
     });
 
+    it('does not claim a deletion that a phone made', () => {
+      const id = randomUUID();
+      one(a, put(1, id, 0));
+      one(a, { changeId: 2, syncId: id, baseRevision: 1, operation: ChangeOperation.DELETE });
+      expect(own(id, 1, null)).toEqual({ id, outcome: 'CONFLICT', revision: 2 });
+    });
+
     it('erases every copy on delete and brings the entry back on undo', () => {
       makePrimary(a);
       new TransactionsService(db, ledger).applyChanges(a, [

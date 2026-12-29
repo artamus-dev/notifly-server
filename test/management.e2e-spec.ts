@@ -8,6 +8,7 @@ import { configureApp } from '../src/app.setup.js';
 import { appConfig, loadAppConfig } from '../src/config/app.config.js';
 import { DevicesService } from '../src/devices/devices.service.js';
 import { PairingService } from '../src/devices/pairing.service.js';
+import { LedgerService } from '../src/ledger/ledger.service.js';
 import { ManagementService } from '../src/management/management.service.js';
 import { TransactionType } from '../src/transactions/transaction-type.js';
 
@@ -365,6 +366,26 @@ describe('dashboard and managed ledger (e2e)', () => {
     expect(gone.body.results[0].outcome).toBe('APPLIED');
     expect((await list()).total).toBe(0);
   });
+  it('refuses a retried entry whose account name changed, until the entry is edited', async () => {
+    await primary();
+    const add = (accountName: string) =>
+      request(http)
+        .post('/api/v2/admin/ledger')
+        .set('Authorization', auth())
+        .send({ ...entry, accountName });
+    const { id } = (await add('[TEST] BPI').expect(201)).body;
+    expect((await add('[TEST] BPI').expect(201)).body).toEqual({ id, duplicate: true });
+    await add('[TEST] Maya').expect(409);
+    const { eventId: _, ...plain } = entry;
+    app
+      .get(LedgerService)
+      .edit(
+        [{ id, revision: 1, entry: { ...plain, type: TransactionType.EXPENSE } }],
+        new Date(Date.now() + 1),
+      );
+    expect((await add('[TEST] BPI').expect(201)).body).toEqual({ id, duplicate: true });
+  });
+
   it('returns the whole ledger only when asked', async () => {
     const main = await primary();
     const management = app.get(ManagementService);

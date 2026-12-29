@@ -354,10 +354,12 @@ export class LedgerService implements OnModuleInit {
     if (oneWay.has(row.originDeviceId ?? ''))
       return { id, outcome: 'LOCKED', revision: row.revision };
     const fields = content(entry, now);
-    // Also how a request repeated after a lost reply gets its first answer.
+    // Also how a request repeated after a lost reply gets its first answer. A phone's deletion is
+    // not the owner's, who could otherwise undo it.
     const { deletedAt, ...values } = fields;
     if (
       Boolean(deletedAt) === Boolean(row.deletedAt) &&
+      (!deletedAt || row.lastDeviceId === null || row.revision === base) &&
       Object.entries(values).every(([key, value]) => row[key as keyof SyncRow] === value)
     )
       return { id, outcome: 'APPLIED', revision: row.revision };

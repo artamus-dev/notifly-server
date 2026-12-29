@@ -8,6 +8,9 @@ interface PageHelpers {
   localTime(millis: number): string;
   readEntry(fields: object, original?: object): Record<string, unknown>;
   toLedgerEntry(item: object, patch?: object): Record<string, unknown>;
+  ledgerState(): { items: object[]; undo: object[] };
+  deleteEntries(items: object[]): Promise<void>;
+  undoDelete(): Promise<void>;
 }
 
 const account = (name: string | null) => ({ account: JSON.stringify(name) });
@@ -111,6 +114,38 @@ describe('dashboard ledger helpers', () => {
     expect(amount('12.50', 'JPY')).toBeNull();
     expect(amount('12.345', 'KWD')).toBe(12345);
     expect(amount('12.345', 'PHP')).toBeNull();
+  });
+
+  it('can still undo a deletion whose replies were all lost', async () => {
+    const sent: { revision: number; entry: object | null }[] = [];
+    let online = false;
+    Object.assign(page, {
+      state: { token: 'nfa_test' },
+      confirm: () => true,
+      notice: () => {},
+      render: async () => {},
+      api: async (_: string, { body }: { body: { changes: typeof sent } }) => {
+        if (!online) throw new Error('[TEST] offline');
+        sent.push(...body.changes);
+        return {
+          results: body.changes.map((change) => ({
+            id: item.id,
+            outcome: 'APPLIED',
+            revision: change.revision + 1,
+          })),
+        };
+      },
+    });
+    await page.deleteEntries([item]);
+    await page.undoDelete().catch(() => {});
+    expect(page.ledgerState().undo).toHaveLength(1);
+    online = true;
+    await page.undoDelete();
+    expect(sent).toMatchObject([
+      { revision: 3, entry: null },
+      { revision: 4, entry: { title: item.title } },
+    ]);
+    expect(page.ledgerState().undo).toHaveLength(0);
   });
 
   it('drops what only a transfer has, and names left empty', () => {

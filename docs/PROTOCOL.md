@@ -316,7 +316,7 @@ The reply is `{ "results": [{ "id", "outcome", "revision" }] }` in request order
 | Outcome    | Meaning                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------- |
 | `APPLIED`  | Stored, or already exactly like this, so repeating a request is safe                          |
-| `CONFLICT` | The entry is no longer at `revision`. Nothing changed                                         |
+| `CONFLICT` | The entry is no longer at `revision`, or a phone deleted it. Nothing changed                  |
 | `LOCKED`   | A paired phone that has never used v3 uploaded it. A change would block that phone's v1 queue |
 
 Sending an `entry` with the revision of its deletion restores it. Devices receive all of these through v3.
