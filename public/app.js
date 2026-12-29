@@ -12,7 +12,7 @@ const state = {
   asking: null,
   /** Typed but unsent text, kept because every refresh redraws the page. */
   question: '',
-  ledgerSearch: '',
+  ledger: null,
   /** Shown once by the server, so a redraw must not lose them. */
   pairing: null,
   credentials: [],
@@ -181,6 +181,11 @@ function copyButton(name, text, id) {
   button.id = `copy-${name}-${id}`;
   return button;
 }
+function downloadFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 /** Keeps a form someone typed in through redraws, until it is sent or cleared. */
 function draft(name, build) {
   const kept = state.drafts[name];
@@ -224,7 +229,6 @@ function day(value) {
     new Date(value),
   );
 }
-const typeLabel = (type) => type[0] + type.slice(1).toLowerCase();
 function seen(device) {
   if (device.status === 'revoked') return 'Access revoked';
   if (!device.lastSeenAt) return 'No contact yet';
@@ -273,6 +277,15 @@ function table(headers, rows) {
 const accountLabel = (name) => name ?? 'Unknown account';
 const accountCell = ({ type, accountName, toAccountName }) =>
   accountLabel(accountName) + (type === 'TRANSFER' ? ` → ${accountLabel(toAccountName)}` : '');
+const entryCells = (item) => [
+  el('td', {}, item.title, el('small', {}, `${item.category} / ${item.type.toLowerCase()}`)),
+  el(
+    'td',
+    { class: `money ${item.type === 'INCOME' ? 'income' : ''}` },
+    `${item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '−' : ''}${money(item.amountMinor, item.currency)}`,
+    item.feeMinor ? el('small', {}, `Fee ${money(item.feeMinor, item.currency)}`) : null,
+  ),
+];
 /** `accounts` shows where the money moved instead of which source sent the entry. */
 function transactionsTable(items, accounts = false) {
   if (!items.length)
@@ -286,13 +299,7 @@ function transactionsTable(items, accounts = false) {
       el(
         'tr',
         {},
-        el('td', {}, item.title, el('small', {}, `${item.category} / ${item.type.toLowerCase()}`)),
-        el(
-          'td',
-          { class: `money ${item.type === 'INCOME' ? 'income' : ''}` },
-          `${item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '−' : ''}${money(item.amountMinor, item.currency)}`,
-          item.feeMinor ? el('small', {}, `Fee ${money(item.feeMinor, item.currency)}`) : null,
-        ),
+        ...entryCells(item),
         el('td', {}, accounts ? accountCell(item) : item.source),
         el('td', {}, date(item.occurredAtMillis)),
       ),
@@ -741,155 +748,6 @@ async function webhooksPage(view) {
     ),
   );
 }
-function manualForm(categories) {
-  const form = el('form', {
-    onsubmit: async (event) => {
-      event.preventDefault();
-      const button = event.currentTarget.querySelector('button[type=submit]');
-      button.disabled = true;
-      try {
-        const fields = new FormData(event.currentTarget);
-        const body = {
-          eventId: (event.currentTarget.dataset.eventId ??= crypto.randomUUID()),
-          title: fields.get('title'),
-          amountMinor: parseAmount(fields.get('amount')),
-          currency: 'PHP',
-          type: fields.get('type'),
-          category: fields.get('category'),
-          occurredAtMillis: new Date(fields.get('occurredAt')).getTime(),
-          feeMinor: parseAmount(fields.get('fee') || '0'),
-        };
-        await api('ledger', { method: 'POST', body });
-        sent('manual', form);
-        notice('Manual entry added.');
-        await render();
-      } catch (error) {
-        fail(error);
-      } finally {
-        button.disabled = false;
-      }
-    },
-  });
-  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
-  const grid = el('div', { class: 'form-grid' });
-  for (const [name, label, type, extra] of [
-    ['title', 'Title', 'text', { maxlength: 1000 }],
-    ['amount', 'Amount (₱)', 'text', { inputmode: 'decimal', placeholder: '1,250.50' }],
-    ['category', 'Category', 'text', { maxlength: 200, list: 'categories' }],
-    ['occurredAt', 'Date and time', 'datetime-local', { value: now.toISOString().slice(0, 16) }],
-    ['fee', 'Transfer fee (₱)', 'text', { inputmode: 'decimal', required: false }],
-  ])
-    grid.append(
-      el(
-        'div',
-        {},
-        el('label', { for: name }, label),
-        el('input', { id: name, name, type, required: true, ...extra }),
-      ),
-    );
-  grid.append(
-    el(
-      'div',
-      {},
-      el('label', { for: 'type' }, 'Type'),
-      el(
-        'select',
-        { id: 'type', name: 'type' },
-        ['EXPENSE', 'INCOME', 'TRANSFER'].map((type) =>
-          el('option', { value: type }, typeLabel(type)),
-        ),
-      ),
-    ),
-  );
-  const { amount, fee, type } = Object.fromEntries(
-    [...grid.querySelectorAll('input, select')].map((control) => [control.name, control]),
-  );
-  const check = () => {
-    amount.setCustomValidity(
-      parseAmount(amount.value) ? '' : 'Enter an amount above zero, for example 1,250.50.',
-    );
-    fee.disabled = type.value !== 'TRANSFER';
-    fee.setCustomValidity(
-      parseAmount(fee.value || '0') === null ? 'Enter a fee such as 15.00, or leave it empty.' : '',
-    );
-  };
-  form.addEventListener('input', check);
-  check();
-  form.append(
-    grid,
-    el(
-      'datalist',
-      { id: 'categories' },
-      categories.map((value) => el('option', { value })),
-    ),
-    el(
-      'p',
-      { class: 'hint' },
-      'PHP only. Fees apply to transfers only. Entries become part of the shared ledger.',
-    ),
-    el(
-      'div',
-      { class: 'form-footer' },
-      el('button', { type: 'submit' }, 'Add entry'),
-      action(
-        'Clear form',
-        () => {
-          sent('manual', form);
-          return render();
-        },
-        'secondary',
-      ),
-    ),
-  );
-  return el('details', { class: 'panel' }, el('summary', {}, 'Add a manual transaction'), form);
-}
-async function ledgerPage(view) {
-  const ledger = await api('ledger');
-  const latest = ledger.total > ledger.limit ? ` Showing the latest ${ledger.limit}.` : '';
-  view.append(
-    draft('manual', () =>
-      manualForm([...new Set(ledger.items.map((item) => item.category))].sort()),
-    ),
-    heading(
-      'Shared ledger',
-      `${ledger.total} ${ledger.total === 1 ? 'entry' : 'entries'}.${latest}`,
-    ),
-  );
-  if (!ledger.items.length) {
-    view.append(transactionsTable([]));
-    return;
-  }
-  const search = el('input', {
-    id: 'ledger-search',
-    type: 'search',
-    value: state.ledgerSearch,
-    placeholder: 'Search title or category',
-    'aria-label': 'Search displayed ledger entries',
-  });
-  const matching = el('span', { class: 'muted', role: 'status' });
-  const results = el('div');
-  const show = () => {
-    state.ledgerSearch = search.value;
-    const query = search.value.trim().toLowerCase();
-    const items = ledger.items.filter((r) =>
-      `${r.title} ${r.category}`.toLowerCase().includes(query),
-    );
-    matching.textContent = query ? `${items.length} of ${ledger.items.length} match` : '';
-    results.replaceChildren(
-      items.length
-        ? transactionsTable(items)
-        : empty(
-            `No entries match “${search.value.trim()}”.`,
-            latest
-              ? `Only the latest ${ledger.limit} entries are searched.`
-              : 'Check the spelling, or search for a category.',
-          ),
-    );
-  };
-  search.addEventListener('input', show);
-  view.append(el('div', { class: 'toolbar' }, search, matching), results);
-  show();
-}
 function filters(onChange) {
   const select = el(
     'select',
@@ -1246,10 +1104,7 @@ async function chatPage(view) {
       const text = state.messages
         .map((m) => `${m.role === 'user' ? 'You' : 'Notifly'}\n\n${m.content}`)
         .join('\n\n---\n\n');
-      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-      const link = el('a', { href: url, download: 'notifly-report.txt' });
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadFile('notifly-report.txt', text, 'text/plain');
     },
     'secondary',
   );
@@ -1373,7 +1228,7 @@ function signOut() {
   state.messages = [];
   state.asking = null;
   state.question = '';
-  state.ledgerSearch = '';
+  state.ledger = null;
   state.pairing = null;
   state.credentials = [];
   state.drafts = {};

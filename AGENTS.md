@@ -8,8 +8,8 @@ SQLite via better-sqlite3 + Drizzle). The app-facing contract is `docs/PROTOCOL.
 - Accept only what the app's `SyncTransaction` allow-list sends. DTOs reject unknown
   properties (`forbidNonWhitelisted`); never relax that or add fields the app keeps on-device
   (notes, notification text, capture ids, OCR content, account ids, last four digits, balances).
-  Account names are the one account detail it accepts, on v1/v3 sync only: never in household
-  rows, AI requests or logs.
+  Account names are the one account detail it accepts, from v1/v3 sync and the administrator only:
+  never in webhook, device-entry or household rows, AI requests or logs.
 - Money is an integer count of minor units. Never use floats or decimal strings; integers
   above `Number.MAX_SAFE_INTEGER` are rejected, never rounded.
 - Never log request bodies, transaction fields, tokens or pairing codes. Log ids, counts

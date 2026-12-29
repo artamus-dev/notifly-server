@@ -280,8 +280,9 @@ webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 | GET /api/v2/admin/webhooks             | List integrations without credentials or credential hashes                                                                                                                       |
 | POST /api/v2/admin/webhooks            | `{ "name": "…" }`; return credential and endpoint once                                                                                                                           |
 | DELETE /api/v2/admin/webhooks/:id      | Revoke future delivery access                                                                                                                                                    |
-| GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                                                                                                                             |
-| POST /api/v2/admin/ledger              | Create an idempotent manual entry                                                                                                                                                |
+| GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit; `all=true` returns every entry. Items add `revision` and `locked`                                                          |
+| POST /api/v2/admin/ledger              | Create an idempotent manual entry; also accepts `accountName` and, for transfers, `toAccountName`                                                                                |
+| POST /api/v2/admin/ledger/changes      | Edit, delete or restore up to 100 entries                                                                                                                                        |
 | GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                                                                                                                              |
 | GET /api/v2/admin/cash-flow            | `from=2026-12-01`, `to=2026-12-31` (both included), `timeZone=<IANA name>`; transfers between accounts and every entry in the range                                              |
 | GET /api/v2/admin/ai                   | Provider, model, receiving host and whether chat is configured; never the key                                                                                                    |
@@ -303,6 +304,22 @@ changed payloads reusing that eventId return 409. No primary device yet returns 
 Webhook credentials use `nfw_…`, are stored hashed, and have write-only access. The LAN socket
 filter still runs before routing. These endpoints do not accept arbitrary provider-specific
 webhook payloads or provider signatures.
+
+### Editing the ledger
+
+`changes` takes `{ "changes": [{ "id": "<UUID>", "revision": 12, "entry": { … } }] }`. `entry` is the whole
+transaction with the v3 fields, and `null` deletes. An account name left out of `entry` is removed. The
+currency of an entry cannot change while it exists. An unknown `id` is a 404 and an invalid entry a 400; either stores nothing.
+
+The reply is `{ "results": [{ "id", "outcome", "revision" }] }` in request order, with the entry's version now:
+
+| Outcome    | Meaning                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `APPLIED`  | Stored, or already exactly like this, so repeating a request is safe                          |
+| `CONFLICT` | The entry is no longer at `revision`, or a phone deleted it. Nothing changed                  |
+| `LOCKED`   | A paired phone that has never used v3 uploaded it. A change would block that phone's v1 queue |
+
+Sending an `entry` with the revision of its deletion restores it. Devices receive all of these through v3.
 
 ### File imports
 
@@ -340,7 +357,7 @@ unavailable because their metadata is excluded from the app-facing allow-list.
 Cash flow returns `flows` (`[{ "fromAccount", "toAccount", "amountMinor", "feeMinor", "transfers" }]`,
 largest first), `otherCurrencies` and `items`. `flows` adds up peso transfers by account name and
 direction, so two accounts with the same name count as one. A name is `null` when the server has none,
-as for manual and webhook entries. `amountMinor` excludes the fees, which `feeMinor` totals. `items` holds
+as for webhook entries. `amountMinor` excludes the fees, which `feeMinor` totals. `items` holds
 every transaction of the range in any currency. Invalid or reversed dates return `400`.
 
 AI chat POST body: `{ "message": "…", "period": "30", "timeZone": "UTC", "history": [] }`.

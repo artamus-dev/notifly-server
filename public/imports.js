@@ -11,17 +11,19 @@ const KINDS = {
   OTHER: 'other',
 };
 
-/** Exact centavos from typed pesos such as "1,250.50", or null. */
-function parseAmount(text) {
-  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(text.trim());
-  if (!match) return null;
-  const minor = Number(match[1].replaceAll(',', '') + (match[2] ?? '').padEnd(2, '0'));
+/** Exact minor units from a typed amount such as "1,250.50", or null. Pesos have 2 decimals. */
+function parseAmount(text, digits = 2) {
+  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(text.trim());
+  const fraction = match?.[2] ?? '';
+  if (!match || fraction.length > digits) return null;
+  const minor = Number(match[1].replaceAll(',', '') + fraction.padEnd(digits, '0'));
   return Number.isSafeInteger(minor) ? minor : null;
 }
-function formatAmount(minor) {
+function formatAmount(minor, digits = 2) {
   if (minor === null) return '';
-  const digits = String(minor).padStart(3, '0');
-  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+  if (!digits) return String(minor);
+  const text = String(minor).padStart(digits + 1, '0');
+  return `${text.slice(0, -digits)}.${text.slice(-digits)}`;
 }
 /** Form values for a candidate. Rows without a printed time are placed at noon. */
 function toValues(candidate) {

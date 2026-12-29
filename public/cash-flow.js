@@ -226,7 +226,7 @@ function cashFlowResults(data) {
         ? el(
             'p',
             { class: 'hint' },
-            'Unknown account means the entry has no account name. Entries added here or by a webhook never have one, and a phone sends names only if its Notifly app supports them.',
+            'Unknown account means the entry has no account name. Add one on the Ledger page. A phone sends names only if its Notifly app supports them.',
           )
         : '',
       el(

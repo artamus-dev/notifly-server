@@ -1,5 +1,12 @@
-import { ConflictException, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { and, asc, eq, gt, max } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { and, asc, eq, gt, isNull, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { InjectDatabase, type Database } from '../database/database.js';
 import {
@@ -59,6 +66,22 @@ const payload = (t: LedgerTransactionDto, stored?: SyncRow) => ({
 
 const content = (t: LedgerTransactionDto | null, now: Date, stored?: SyncRow) =>
   t ? { ...payload(t, stored), deletedAt: null } : { ...ERASED, deletedAt: now };
+
+/** A change the server owner makes on the dashboard. A null `entry` deletes. */
+export interface OwnerEdit {
+  id: string;
+  /** The version the change was made on. */
+  revision: number;
+  entry: LedgerTransactionDto | null;
+}
+
+export interface OwnerEditResult {
+  id: string;
+  /** `LOCKED`: its phone still syncs one way, so it could neither receive nor accept the change. */
+  outcome: 'APPLIED' | 'CONFLICT' | 'LOCKED';
+  /** The entry's version now. */
+  revision: number;
+}
 
 /** The shared ledger behind two-way sync, the dashboard and reports. */
 @Injectable()
@@ -279,16 +302,17 @@ export class LedgerService implements OnModuleInit {
       };
 
     const revision = this.nextRevision(tx);
+    const fields = content(transaction ?? null, now, row);
     const values = {
       revision,
       lastDeviceId: deviceId,
       lastChangeId: changeId,
-      ...content(transaction ?? null, now, row),
+      ...fields,
       updatedAt: now,
     };
     if (row) {
       tx.update(syncRows).set(values).where(eq(syncRows.syncId, syncId)).run();
-      this.updateSource(tx, row, transaction ?? null, now);
+      this.updateSource(tx, row, fields, now);
     } else
       tx.insert(syncRows)
         .values({ syncId, sourceId: `device:${deviceId}`, ...values, createdAt: now })
@@ -297,16 +321,94 @@ export class LedgerService implements OnModuleInit {
     return { changeId, syncId, outcome: TwoWayOutcome.APPLIED, revision };
   }
 
-  /** The v1 and entry tables hold copies; without this a deletion would leave its details there. */
-  private updateSource(
+  /**
+   * Applies the server owner's changes under the same version check as the phones'. Unlike a phone,
+   * the owner sees the account names, so one they leave out is removed.
+   *
+   * @throws NotFoundException when an entry never existed here; no change is stored then.
+   */
+  edit(changes: readonly OwnerEdit[], now = new Date()): OwnerEditResult[] {
+    const results = this.db.transaction(
+      (tx) => {
+        const oneWay = this.oneWayDevices(tx);
+        return changes.map((change) => this.editOne(tx, change, oneWay, now));
+      },
+      { behavior: 'immediate' },
+    );
+    const applied = results.filter((r) => r.outcome === 'APPLIED').length;
+    this.logger.log(
+      `Dashboard sent ${results.length} change(s): ${applied} applied, ` +
+        `${results.length - applied} not applied`,
+    );
+    return results;
+  }
+
+  private editOne(
     tx: Tx,
-    row: SyncRow,
-    transaction: LedgerTransactionDto | null,
+    { id, revision: base, entry }: OwnerEdit,
+    oneWay: ReadonlySet<string>,
     now: Date,
-  ): void {
+  ): OwnerEditResult {
+    const row = tx.select().from(syncRows).where(eq(syncRows.syncId, id)).get();
+    if (!row) throw new NotFoundException('An entry is no longer on this server. Refresh.');
+    if (oneWay.has(row.originDeviceId ?? ''))
+      return { id, outcome: 'LOCKED', revision: row.revision };
+    const fields = content(entry, now);
+    // Also how a request repeated after a lost reply gets its first answer. A phone's deletion is
+    // not the owner's, who could otherwise undo it.
+    const { deletedAt, ...values } = fields;
+    if (
+      Boolean(deletedAt) === Boolean(row.deletedAt) &&
+      (!deletedAt || row.lastDeviceId === null || row.revision === base) &&
+      Object.entries(values).every(([key, value]) => row[key as keyof SyncRow] === value)
+    )
+      return { id, outcome: 'APPLIED', revision: row.revision };
+    if (row.revision !== base) return { id, outcome: 'CONFLICT', revision: row.revision };
+    if (entry && row.currency && entry.currency !== row.currency)
+      throw new BadRequestException('The currency of an entry cannot be changed.');
+    const revision = this.nextRevision(tx);
+    tx.update(syncRows)
+      .set({ ...fields, revision, lastDeviceId: null, lastChangeId: null, updatedAt: now })
+      .where(eq(syncRows.syncId, id))
+      .run();
+    this.updateSource(tx, row, fields, now);
+    return { id, outcome: 'APPLIED', revision };
+  }
+
+  /** What the dashboard needs to change an entry: its version, and whether it may. */
+  versions(): Map<string, { revision: number; locked: boolean }> {
+    return this.db.transaction((tx) => {
+      const oneWay = this.oneWayDevices(tx);
+      return new Map(
+        tx
+          .select()
+          .from(syncRows)
+          .all()
+          .map((r) => [
+            r.syncId,
+            { revision: r.revision, locked: oneWay.has(r.originDeviceId ?? '') },
+          ]),
+      );
+    });
+  }
+
+  /** Paired phones that only upload. A change to their rows would block their next upload. */
+  private oneWayDevices(tx: Tx): Set<string> {
+    return new Set(
+      tx
+        .select({ id: devices.id })
+        .from(devices)
+        .where(and(isNull(devices.revokedAt), isNull(devices.twoWaySince)))
+        .all()
+        .map((d) => d.id),
+    );
+  }
+
+  /** The v1 and entry tables hold copies; without this a deletion would leave its details there. */
+  private updateSource(tx: Tx, row: SyncRow, fields: ReturnType<typeof content>, now: Date): void {
     if (row.originDeviceId !== null && row.originLocalId !== null)
       tx.update(transactions)
-        .set({ ...content(transaction, now, row), updatedAt: now })
+        .set({ ...fields, updatedAt: now })
         .where(
           and(
             eq(transactions.deviceId, row.originDeviceId),
@@ -315,7 +417,7 @@ export class LedgerService implements OnModuleInit {
         )
         .run();
     // An edited entry keeps its delivered values, which is what a webhook retry is compared with.
-    else if (!transaction)
+    else if (fields.deletedAt)
       tx.update(ledgerEntries)
         .set({
           title: '',

@@ -18,6 +18,7 @@ import { Public } from '../auth/public.decorator.js';
 import { appConfig, type AppConfigType } from '../config/app.config.js';
 import type { Device } from '../database/schema.js';
 import { DevicesService } from '../devices/devices.service.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import { PairingService } from '../devices/pairing.service.js';
 import { ServerIdentityService } from '../server/server-identity.service.js';
 import { displayFingerprint, readFingerprint } from '../server/tls.js';
@@ -32,8 +33,11 @@ import {
   CashFlowQueryDto,
   ChatDto,
   InsightsQueryDto,
+  LedgerQueryDto,
   ManualEntryDto,
   NameDto,
+  OwnerEditsDto,
+  OwnerEntryDto,
 } from './management.dto.js';
 import { ManagementService } from './management.service.js';
 
@@ -45,6 +49,7 @@ import { ManagementService } from './management.service.js';
 export class ManagementController {
   constructor(
     private readonly management: ManagementService,
+    private readonly ledgerService: LedgerService,
     private readonly devices: DevicesService,
     private readonly pairing: PairingService,
     private readonly server: ServerIdentityService,
@@ -103,14 +108,21 @@ export class ManagementController {
   }
 
   @Get('ledger')
-  ledger() {
-    const rows = this.management.ledger();
-    return { items: rows.slice(0, 200), total: rows.length, limit: 200 };
+  ledger(@Query() query: LedgerQueryDto) {
+    const rows = this.management.ownerLedger();
+    const limit = query.all ? rows.length : 200;
+    return { items: rows.slice(0, limit), total: rows.length, limit };
   }
 
   @Post('ledger')
-  manual(@Body() body: ManualEntryDto) {
+  manual(@Body() body: OwnerEntryDto) {
     return this.management.addEntry('admin', body);
+  }
+
+  @Post('ledger/changes')
+  @HttpCode(200)
+  editLedger(@Body() body: OwnerEditsDto) {
+    return { results: this.ledgerService.edit(body.changes) };
   }
 
   @Get('insights')

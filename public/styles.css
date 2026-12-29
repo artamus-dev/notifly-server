@@ -1064,6 +1064,100 @@ details[open] summary {
 .muted {
   color: var(--muted);
 }
+.filters input[type='search'] {
+  width: 220px;
+}
+.filters :is(input, select) {
+  height: 48px;
+}
+.filters select {
+  max-width: 220px;
+}
+.ledger-bar,
+.bulk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+.ledger-bar {
+  margin-bottom: 16px;
+}
+.ledger-bar .checkbox {
+  margin: 0;
+}
+.ledger-bar button {
+  margin-left: auto;
+}
+.ledger-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-summary strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.ledger-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+/* At the bottom, so that ticking the first entry does not move the others. */
+.bulk {
+  order: 1;
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 20px;
+}
+.bulk .hint {
+  margin: 0;
+}
+.bulk form {
+  display: flex;
+  gap: 8px;
+}
+.bulk input {
+  width: 200px;
+}
+.tick {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px;
+}
+.tick input {
+  width: 18px;
+  height: 18px;
+}
+.ledger :is(th, td) {
+  padding-inline: 14px;
+}
+.ledger td:first-child {
+  min-width: 0;
+}
+.ledger td:nth-child(2) {
+  min-width: 150px;
+  white-space: normal;
+}
+.ledger .editor td {
+  padding: 4px 24px 24px;
+  border-top: 0;
+  background: var(--raised);
+}
+.ledger .editor .match {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  white-space: normal;
+}
 @media (prefers-reduced-motion: no-preference) {
   button,
   a,
@@ -1349,5 +1443,34 @@ details[open] summary {
   }
   .toolbar button {
     width: 100%;
+  }
+  .filters .filter-text,
+  .filters input[type='search'] {
+    width: 100%;
+  }
+  .ledger-bar button {
+    margin-left: 0;
+  }
+  .bulk form {
+    width: 100%;
+  }
+  .bulk input {
+    flex: 1;
+    min-width: 0;
+  }
+  .tick {
+    place-items: center start;
+    margin: -10px 0;
+  }
+  .ledger td:nth-child(2) {
+    min-width: 0;
+  }
+  .ledger .editor td {
+    display: block;
+    padding: 0;
+    background: none;
+  }
+  .ledger .editor td::before {
+    content: none;
   }
 }
