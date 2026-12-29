@@ -11,7 +11,7 @@ import { InjectDatabase, type Database } from '../database/database.js';
 import { devices, ledgerEntries, serverMeta, syncRows, webhooks } from '../database/schema.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
-import type { ManualEntryDto } from './management.dto.js';
+import type { ManualEntryDto, OwnerEntryDto } from './management.dto.js';
 
 export interface LedgerItem {
   id: string;
@@ -140,7 +140,7 @@ export class ManagementService {
     );
   }
 
-  addEntry(sourceId: string, body: ManualEntryDto) {
+  addEntry(sourceId: string, body: ManualEntryDto | OwnerEntryDto) {
     return this.db.transaction(
       (tx) => {
         const primaryDeviceId = this.devicesService.primaryId();
@@ -194,6 +194,12 @@ export class ManagementService {
       },
       { behavior: 'immediate' },
     );
+  }
+
+  /** The ledger with what the dashboard needs to change an entry. */
+  ownerLedger() {
+    const versions = this.ledgerService.versions();
+    return this.ledger().map((item) => ({ ...item, ...versions.get(item.id)! }));
   }
 
   ledger(): LedgerItem[] {

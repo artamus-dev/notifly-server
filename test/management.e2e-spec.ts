@@ -9,6 +9,7 @@ import { appConfig, loadAppConfig } from '../src/config/app.config.js';
 import { DevicesService } from '../src/devices/devices.service.js';
 import { PairingService } from '../src/devices/pairing.service.js';
 import { ManagementService } from '../src/management/management.service.js';
+import { TransactionType } from '../src/transactions/transaction-type.js';
 
 const as = (device: { token: string }) => ({ Authorization: `Bearer ${device.token}` });
 
@@ -45,6 +46,8 @@ describe('dashboard and managed ledger (e2e)', () => {
     await app.close();
   });
   const auth = () => `Bearer ${admin}`;
+  const items = async (path: string, token: string) =>
+    (await request(http).get(path).set('Authorization', `Bearer ${token}`).expect(200)).body.items;
   const sendImport = (path: string, body: object) =>
     request(http).post(`/api/v2/admin/imports${path}`).set('Authorization', auth()).send(body);
   const accuracy = async () =>
@@ -281,12 +284,101 @@ describe('dashboard and managed ledger (e2e)', () => {
     const url = '/api/v2/admin/cash-flow?from=2024-02-01&to=2024-02-29';
     await request(http).get(url).expect(401);
     await request(http).get(url).set(as(main)).expect(401);
-    // Manual entries have no account fields.
+    // Only the server owner's own entries may name accounts.
+    const named = { ...entry, accountName: '[TEST] BPI' };
+    await request(http).post('/api/v2/ledger').set(as(main)).send(named).expect(400);
+    const hook = (
+      await request(http)
+        .post('/api/v2/admin/webhooks')
+        .set('Authorization', auth())
+        .send({ name: '[TEST] Webhook' })
+        .expect(201)
+    ).body;
+    await request(http)
+      .post(hook.endpoint)
+      .set('Authorization', `Bearer ${hook.token}`)
+      .send(named)
+      .expect(400);
     await request(http)
       .post('/api/v2/admin/ledger')
       .set('Authorization', auth())
-      .send({ ...entry, accountName: '[TEST] BPI' })
-      .expect(400);
+      .send(named)
+      .expect(201);
+    expect((await read('from=1970-01-01&to=2100-01-01').expect(200)).body.items).toContainEqual(
+      expect.objectContaining({ accountName: '[TEST] BPI', type: 'EXPENSE' }),
+    );
+  });
+  it('lets only the administrator edit and delete ledger entries', async () => {
+    const main = await primary();
+    const { eventId: _, ...plain } = entry;
+    const url = '/api/v2/admin/ledger/changes';
+    const send = (change: object) =>
+      request(http)
+        .post(url)
+        .set('Authorization', auth())
+        .send({ changes: [change] });
+    const list = async (query = '') =>
+      (
+        await request(http)
+          .get(`/api/v2/admin/ledger${query}`)
+          .set('Authorization', auth())
+          .expect(200)
+      ).body;
+    await request(http)
+      .post('/api/v2/admin/ledger')
+      .set('Authorization', auth())
+      .send(entry)
+      .expect(201);
+    const [{ id, revision, locked }] = (await list()).items;
+    expect(locked).toBe(false);
+    const change = {
+      id,
+      revision,
+      entry: { ...plain, title: '[TEST] Fixed', accountName: '[TEST] BPI' },
+    };
+    await request(http)
+      .post(url)
+      .send({ changes: [change] })
+      .expect(401);
+    await request(http)
+      .post(url)
+      .set(as(main))
+      .send({ changes: [change] })
+      .expect(401);
+    for (const bad of [
+      { id, revision },
+      { ...change, entry: [] },
+      { ...change, entry: { ...plain, note: '[TEST]' } },
+      { ...change, entry: { ...plain, amountMinor: 0 } },
+      { ...change, entry: { ...plain, currency: 'USD' } },
+      { ...change, revision: 0 },
+    ])
+      await send(bad).expect(400);
+    await send({ ...change, id: randomUUID() }).expect(404);
+
+    const [edited] = (await send(change).expect(200)).body.results;
+    expect(edited).toEqual({ id, outcome: 'APPLIED', revision: revision + 1 });
+    expect((await list()).items).toMatchObject([
+      { title: '[TEST] Fixed', accountName: '[TEST] BPI' },
+    ]);
+    const gone = await send({ id, revision: edited.revision, entry: null }).expect(200);
+    expect(gone.body.results[0].outcome).toBe('APPLIED');
+    expect((await list()).total).toBe(0);
+  });
+  it('returns the whole ledger only when asked', async () => {
+    const main = await primary();
+    const management = app.get(ManagementService);
+    for (let i = 0; i < 201; i++)
+      management.addEntry('admin', {
+        ...entry,
+        type: TransactionType.EXPENSE,
+        eventId: `test-${i}`,
+      });
+    expect(await items('/api/v2/admin/ledger', admin)).toHaveLength(200);
+    expect(await items('/api/v2/admin/ledger?all=true', admin)).toHaveLength(201);
+    const forPhone = await items('/api/v2/ledger', main.token);
+    expect(forPhone).toHaveLength(200);
+    expect(forPhone[0]).not.toHaveProperty('revision');
   });
   it('syncs both ways between approved devices and refuses the rest', async () => {
     const main = await primary();

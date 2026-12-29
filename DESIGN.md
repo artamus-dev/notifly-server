@@ -188,7 +188,7 @@ Depth is tonal and flat: canvas, surface, raised fill, and thin dividers establi
 
 Interaction transitions animate background, text, and border colors over 150ms with `ease`, only when reduced motion is not requested. Button press moves down by 1px; hover brightens the button. There is no entrance choreography, marketing scroll motion, or animated chart reveal.
 
-A refresh keeps the current content, scroll position, and focus until the new content is ready. The loading surface appears only on a page change, and only after 200ms. Typed drafts, the ledger search, pairing codes, and new webhook credentials survive a refresh.
+A refresh keeps the current content, scroll position, and focus until the new content is ready. The loading surface appears only on a page change, and only after 200ms. Typed drafts, the ledger filters, selection and open editor, pairing codes, and new webhook credentials survive a refresh.
 
 ## Shapes
 
@@ -228,7 +228,7 @@ Pending devices appear before linked devices and expose approval actions directl
 
 ### Ledger and Insights
 
-Ledger rows pair a title/category/type group with a tabular signed amount, source, and date. Fees remain subordinate labeled amounts. Manual entry takes amounts in pesos and converts them to exact centavos; the fee field is enabled for transfers only. Insights totals sit in a flat divider-bounded strip, followed by spending bars and category amounts, each with a thin bar relative to the largest category. A text line above the chart names the highest day and follows the pointer. The shared period filter offers 7, 15, or 30 days, month to date, and a year review with a labeled numeric year field; the current year is year to date, while earlier selections cover a full year. Chart endpoints are readable HTML text beneath the SVG; exact date, spending, and income values remain available in a semantic disclosure table. Do not shrink labels into the SVG coordinate system.
+Ledger rows pair a title/category/type group with a tabular signed amount, source, and date. Fees remain subordinate labeled amounts. Manual entry takes amounts in pesos and converts them to exact centavos; the fee field is enabled for transfers only. On the Ledger page each row adds a checkbox, the account and labeled Edit and Duplicate buttons; the editor opens in a raised row beneath its entry. The bulk bar is a panel that sticks to the bottom of the view while entries are ticked, so ticking never moves the rows. Entries that cannot be changed carry a “Locked” badge, explained above the list. Insights totals sit in a flat divider-bounded strip, followed by spending bars and category amounts, each with a thin bar relative to the largest category. A text line above the chart names the highest day and follows the pointer. The shared period filter offers 7, 15, or 30 days, month to date, and a year review with a labeled numeric year field; the current year is year to date, while earlier selections cover a full year. Chart endpoints are readable HTML text beneath the SVG; exact date, spending, and income values remain available in a semantic disclosure table. Do not shrink labels into the SVG coordinate system.
 
 ### Cash flow
 

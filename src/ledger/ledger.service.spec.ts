@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -68,6 +69,10 @@ describe('LedgerService', () => {
   const makePrimary = (id: string) =>
     db.insert(serverMeta).values({ key: 'primary_device_id', value: id }).run();
   const one = (device: string, change: TwoWayChangeDto) => ledger.apply(device, [change])[0]!;
+  const own = (id: string, revision: number, entry: LedgerTransactionDto | null) =>
+    ledger.edit([{ id, revision, entry }])[0]!;
+  const twoWay = (id: string, patch: object = { twoWaySince: new Date() }) =>
+    db.update(devices).set(patch).where(eq(devices.id, id)).run();
   const feed = (device: string, after = 0) => ledger.feed(device, after, 100);
 
   beforeEach(() => {
@@ -304,6 +309,111 @@ describe('LedgerService', () => {
       // A webhook retry must not bring the deleted entry back.
       expect(management.addEntry('admin', entry)).toEqual({ id, duplicate: true });
       expect(management.ledger()).toEqual([]);
+    });
+  });
+
+  describe('server owner edits', () => {
+    it('sends an edit to the phones and refuses one made on an older version', () => {
+      const id = randomUUID();
+      one(a, put(1, id, 0));
+      const mine = tx({ title: '[TEST] Mine' });
+      expect(own(id, 1, mine)).toEqual({ id, outcome: 'APPLIED', revision: 2 });
+      expect(feed(a, 1).rows).toMatchObject([
+        { revision: 2, transaction: mine, ownChangeId: null },
+      ]);
+      expect(own(id, 1, tx({ title: '[TEST] Late' }))).toEqual({
+        id,
+        outcome: 'CONFLICT',
+        revision: 2,
+      });
+      expect(own(id, 1, null).outcome).toBe('CONFLICT');
+      expect(feed(a).rows[0]?.transaction).toEqual(mine);
+    });
+
+    it('answers a repeated request like the first, without a new version', () => {
+      const id = randomUUID();
+      one(a, put(1, id, 0));
+      const mine = tx({ title: '[TEST] Mine', accountName: '[TEST] BPI' });
+      for (let i = 0; i < 2; i++)
+        expect(own(id, 1, mine)).toMatchObject({ outcome: 'APPLIED', revision: 2 });
+      for (let i = 0; i < 2; i++)
+        expect(own(id, 2, null)).toMatchObject({ outcome: 'APPLIED', revision: 3 });
+      expect(feed(b).headRevision).toBe(3);
+    });
+
+    it('erases every copy on delete and brings the entry back on undo', () => {
+      makePrimary(a);
+      new TransactionsService(db, ledger).applyChanges(a, [
+        {
+          changeId: 1,
+          operation: ChangeOperation.UPSERT,
+          transactionId: 7,
+          transaction: { id: 7, ...tx() },
+        },
+      ]);
+      twoWay(a);
+      const management = new ManagementService(db, new DevicesService(db, ledger), ledger);
+      const { id: hook } = management.addEntry('admin', { ...tx(), eventId: 'e1' });
+      for (const { id, revision } of management.ownerLedger()) {
+        const deleted = own(id, revision, null);
+        const stored = [transactions, ledgerEntries].map((t) => db.select().from(t).all());
+        expect(JSON.stringify(stored[id === hook ? 1 : 0])).not.toContain('Lunch');
+        expect(management.ledger().map((item) => item.id)).not.toContain(id);
+        expect(own(id, deleted.revision, tx()).outcome).toBe('APPLIED');
+      }
+      expect(management.ledger()).toHaveLength(2);
+      expect(db.select().from(transactions).get()).toMatchObject({
+        title: '[TEST] Lunch',
+        deletedAt: null,
+      });
+    });
+
+    it('removes an account name the owner cleared, in the one-way copy too', () => {
+      makePrimary(a);
+      new TransactionsService(db, ledger).applyChanges(a, [
+        {
+          changeId: 1,
+          operation: ChangeOperation.UPSERT,
+          transactionId: 7,
+          transaction: { id: 7, ...tx({ accountName: '[TEST] BPI' }) },
+        },
+      ]);
+      twoWay(a);
+      const { syncId, revision } = feed(b).rows[0]!;
+      expect(own(syncId, revision, tx()).outcome).toBe('APPLIED');
+      expect(db.select().from(syncRows).get()?.accountName).toBeNull();
+      expect(db.select().from(transactions).get()?.accountName).toBeNull();
+    });
+
+    it('locks what a paired phone uploaded until it syncs both ways or is revoked', () => {
+      makePrimary(a);
+      new TransactionsService(db, ledger).applyChanges(a, [
+        {
+          changeId: 1,
+          operation: ChangeOperation.UPSERT,
+          transactionId: 7,
+          transaction: { id: 7, ...tx() },
+        },
+      ]);
+      const { syncId, revision } = feed(b).rows[0]!;
+      const management = new ManagementService(db, new DevicesService(db, ledger), ledger);
+      const change = tx({ title: '[TEST] Mine' });
+      expect(own(syncId, revision, change)).toEqual({ id: syncId, outcome: 'LOCKED', revision });
+      expect(own(syncId, revision, null).outcome).toBe('LOCKED');
+      expect(management.ownerLedger()).toMatchObject([{ locked: true, revision }]);
+      twoWay(a, { revokedAt: new Date() });
+      expect(management.ownerLedger()).toMatchObject([{ locked: false }]);
+      twoWay(a, { revokedAt: null, twoWaySince: new Date() });
+      expect(own(syncId, revision, change).outcome).toBe('APPLIED');
+    });
+
+    it('changes nothing when one entry is unknown or would change currency', () => {
+      const id = randomUUID();
+      one(a, put(1, id, 0));
+      const good = { id, revision: 1, entry: tx({ title: '[TEST] Mine' }) };
+      expect(() => ledger.edit([good, { ...good, id: randomUUID() }])).toThrow('no longer');
+      expect(() => own(id, 1, tx({ currency: 'USD' }))).toThrow('currency');
+      expect(feed(b).headRevision).toBe(1);
     });
   });
 

@@ -25,7 +25,9 @@ shared ledger without requiring routine shell access.
 - Display linked and approval states separately from presence inferred from recent contact.
 - Monetary values remain safe integers in minor units. Notification text, notes, capture ids,
   account ids, balances and OCR content remain excluded from the server's allow-list. Account names
-  are accepted so the owner can see the cash flow between accounts.
+  are accepted from sync and from the owner, who can see the cash flow between accounts.
+- The owner finds, edits, duplicates, deletes and exports ledger entries on the Ledger page. Entries from a
+  phone that still syncs one way are locked.
 - Server access remains LAN-only. Samples use explicitly synthetic content.
 
 ## Brand Commitments

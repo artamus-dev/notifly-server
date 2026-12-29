@@ -207,8 +207,20 @@ phone heartbeat is assumed. Revoking a secondary device retains its ledger entri
 Manual and webhook entries belong to the primary device's shared ledger but have independent
 UUIDs, so they never overwrite Android Room ids. They are visible through the dashboard and
 v2 ledger API, and two-way sync (v3) offers them to every approved device for review.
-The dashboard displays the latest 200 entries; Insights totals the PHP entries of the shared ledger and reports how many entries in other
+Insights totals the PHP entries of the shared ledger and reports how many entries in other
 currencies it left out.
+
+### Working on the ledger
+
+The **Ledger** page searches and filters every entry, and edits, duplicates or deletes them. Tick entries
+to set their category or account, or to delete them together. **Export CSV** saves the filtered list for a
+spreadsheet; the app cannot import that file.
+
+- Phones with two-way sync receive each edit and deletion and ask you to approve it, one entry at a time.
+- If a phone changed an entry while you were editing it, nothing is overwritten: you see both versions and choose.
+- Entries sent by a phone that still syncs one way are **locked**. Update Notifly on that phone and sync once.
+- **Undo delete** restores the last deletion, until you delete something else, reload the page or sign out. The server erases deleted details at once.
+- Account names you enter are used here and in Cash flow. Phones ignore them.
 
 ### Webhook integrations
 
@@ -234,7 +246,7 @@ transaction in those dates. Select a band to list only the transfers between tho
 Transfers in other currencies are listed but not drawn.
 
 Accounts are known only by the names your phone sends, which needs a Notifly app version that supports
-it. Other entries, including those added on the dashboard or by a webhook, show **Unknown account**.
+it, or that you enter on the Ledger page. Other entries show **Unknown account**.
 
 ### AI reports
 

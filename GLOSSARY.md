@@ -29,12 +29,16 @@ The person who runs this server. They can read everything it stores, including h
 _Avoid_: Household owner
 
 **Account name**:
-The name the server owner gave an account in the app, such as a bank or wallet. The only account detail the server stores, and never shared with a household.
+The name the server owner gave an account, in the app or on the dashboard, such as a bank or wallet. The only account detail the server stores, and never shared with a household.
 _Avoid_: Account, account number
 
 **Cash flow**:
 Money moved between accounts by transfers in a date range, by sending and receiving account name. Income and spending are not part of it.
 _Avoid_: Net flow
+
+**Personal ledger**:
+The server owner's own confirmed transactions, kept the same across their approved phones and the dashboard. The dashboard calls it "your ledger".
+_Avoid_: Shared ledger, primary ledger
 
 **Household ledger**:
 A place where several people each share confirmed transactions they choose, apart from anyone's personal ledger.
