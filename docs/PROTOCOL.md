@@ -351,7 +351,7 @@ questions at 4000 chars. Calls are limited to 10 per minute per peer address and
 after 280 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
 Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
 
-Account names are never part of AI requests. Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
+The server never adds account names to AI requests, but text typed in chat and page images sent for import can contain them. Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
 empty when there are none) reports the selected period's rows in other currencies that were left out.
 
 Insights and AI summaries include `monthly[].categories` for category-level month-over-month

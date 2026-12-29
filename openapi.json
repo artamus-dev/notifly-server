@@ -1095,16 +1095,12 @@
           },
           {
             "name": "timeZone",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
               "maxLength": 80,
               "default": "UTC",
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Object"
-                }
-              ]
+              "type": "string"
             }
           }
         ],

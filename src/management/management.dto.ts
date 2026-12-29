@@ -68,7 +68,7 @@ export class CashFlowQueryDto {
 
   @IsString()
   @MaxLength(80)
-  timeZone = 'UTC';
+  timeZone?: string = 'UTC';
 }
 
 export class ChatTurnDto {

@@ -108,15 +108,15 @@ const layout = (flows: AccountFlowDto[]) => {
 describe('cash flow diagram', () => {
   it('scales bands by amount and stacks them inside their accounts without overlap', () => {
     const { height, left, right, bands } = layout([
-      flow('A', 'B', 600),
-      flow('A', 'C', 200),
-      flow('B', 'A', 199),
-      flow(null, 'B', 1),
+      flow('[TEST] A', '[TEST] B', 600),
+      flow('[TEST] A', '[TEST] C', 200),
+      flow('[TEST] B', '[TEST] A', 199),
+      flow(null, '[TEST] B', 1),
     ]);
     expect(bands[0]!.size / bands[1]!.size).toBeCloseTo(3);
     expect(left.map((n) => [n.name, n.amount])).toEqual([
-      ['A', 800n],
-      ['B', 199n],
+      ['[TEST] A', 800n],
+      ['[TEST] B', 199n],
       [null, 1n],
     ]);
     for (const [nodes, side, start] of [

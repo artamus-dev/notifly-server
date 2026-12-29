@@ -203,6 +203,10 @@ function cashFlowResults(data) {
         ? flowTransactions(items, limit, () => {
             limit += FLOW_PAGE;
             show();
+            // The button may be gone, so the focus moves to the first added entry.
+            const added = list.querySelectorAll('tbody tr')[limit - FLOW_PAGE];
+            added.tabIndex = -1;
+            added.focus({ preventScroll: true });
           })
         : empty('No transactions in these dates.', 'Choose an earlier start date to see more.'),
     );
@@ -293,6 +297,8 @@ globalThis.cashFlowPage = async (view) => {
     problem.textContent = from.value > to.value ? 'The end date is before the start date.' : '';
     if (problem.textContent) return;
     Object.assign(chosen, { from: from.value, to: to.value });
+    // A refresh in progress would put the old dates back, so start it again.
+    if (state.rendering) return render();
     const mine = latest + 1;
     try {
       notice('');

@@ -42,8 +42,8 @@ sequenceDiagram
   the server stores only its SHA-256 hash.
 - **Sync.** The app uploads rows from its existing `pending_changes` queue. Only confirmed
   transactions, and only the fields in the app's `SyncTransaction` allow-list, are accepted;
-  anything else is rejected. Notification text, notes, capture data, account numbers and balances
-  never reach the server. Account names do, if the app sends them.
+  anything else is rejected. Sync never carries notification text, notes, capture data, account
+  numbers or balances. It carries account names if the app sends them.
 - **LAN only.** Requests from outside private address ranges get `403` before any routing,
   so an accidental port forward does not expose the API.
 

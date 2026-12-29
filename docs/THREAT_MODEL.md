@@ -19,12 +19,13 @@ review has been done yet.
 | Database key and TLS private key                                                        | Env or secret file; `<data dir>/tls/key.pem`                    | Decrypt data; impersonate the server |
 
 Never stored, by design: notes, notification text, capture ids, account ids, last four digits, account
-balances, OCR content. The API rejects requests that contain them.
+balances, OCR content. The sync API rejects requests that contain them.
 
 Account names are stored so the owner can see transfers between accounts. They reveal which banks and
 wallets the owner uses, and more if a name itself contains an account number. The administrator and
-every device approved for the ledger can read them. Household routes reject them, AI requests never
-include them, and deleting a transaction erases them.
+every device approved for the ledger can read them. Household routes reject them, and deleting a
+transaction erases them. The server never adds them to AI requests, but text typed in chat and page
+images sent for import can contain them.
 
 ## Actors
 
