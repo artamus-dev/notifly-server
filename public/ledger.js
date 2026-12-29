@@ -193,25 +193,27 @@ async function deleteEntries(items) {
 }
 async function undoDelete() {
   const chosen = ledgerState();
-  const total = chosen.undo.length;
+  const { undo } = chosen;
   // Repeating a deletion whose reply was lost only tells its version.
   const asked = await sendEdits(
-    chosen.undo
+    undo
       .filter(({ revision }) => !revision)
       .map(({ item }) => ({ id: item.id, revision: item.revision, entry: null })),
   );
   if (asked.error) throw asked.error;
   const told = new Map(asked.results.map((result) => [result.id, result]));
-  const known = chosen.undo
+  const known = undo
     .filter(({ item, revision }) => revision || told.get(item.id).outcome === 'APPLIED')
     .map(({ item, revision }) => ({ item, revision: revision ?? told.get(item.id).revision }));
   const { results, error } = await sendEdits(
     known.map(({ item, revision }) => ({ id: item.id, revision, entry: toLedgerEntry(item) })),
   );
   const answered = new Set(results.map((result) => result.id));
-  chosen.undo = known.filter(({ item }) => !answered.has(item.id));
+  const left = known.filter(({ item }) => !answered.has(item.id));
+  // Something else may have been deleted meanwhile, and can still be undone.
+  chosen.undo = [...left, ...chosen.undo.filter((change) => !undo.includes(change))];
   const restored = results.filter((result) => result.outcome === 'APPLIED').length;
-  const changed = total - chosen.undo.length - restored;
+  const changed = undo.length - left.length - restored;
   await render();
   notice(
     [
@@ -419,19 +421,18 @@ function openEditor(item) {
       return;
     }
     const current = chosen.items.find((other) => other.id === item.id);
+    if (!current) {
+      notice(`Not saved. “${item.title}” was deleted elsewhere.`, true);
+      return;
+    }
     if (!isOpen()) {
       notice(`Your changes to “${item.title}” were not saved. It changed elsewhere.`, true);
       return;
     }
-    if (!current || current.locked) {
+    if (current.locked) {
       chosen.editor = null;
       chosen.show();
-      notice(
-        current
-          ? 'Not saved. This entry is locked until its phone syncs both ways.'
-          : 'Not saved. This entry was deleted elsewhere while you were editing it.',
-        true,
-      );
+      notice('Not saved. This entry is locked until its phone syncs both ways.', true);
       return;
     }
     conflict.replaceChildren(
@@ -473,10 +474,15 @@ function openEditor(item) {
       { class: 'form-footer' },
       el('button', { type: 'submit' }, 'Save changes'),
       action('Cancel', close, 'secondary'),
-      action('Delete', () => deleteEntries([base]), 'danger'),
+      // The row above the editor shows the latest version, so that is the one to delete.
+      action(
+        'Delete',
+        () => deleteEntries([chosen.items.find((other) => other.id === item.id) ?? base]),
+        'danger',
+      ),
     ),
   );
-  const editor = { id: item.id, node: form, dirty: false };
+  const editor = { id: item.id, title: item.title, node: form, dirty: false };
   form.addEventListener('input', () => {
     editor.dirty = true;
   });
@@ -628,6 +634,14 @@ globalThis.ledgerPage = async (view) => {
   chosen.items = items;
   const present = new Set(items.map((item) => item.id));
   chosen.undo = chosen.undo.filter(({ item }) => !present.has(item.id));
+  if (chosen.editor && !present.has(chosen.editor.id)) {
+    const { title, dirty } = chosen.editor;
+    chosen.editor = null;
+    notice(
+      `“${title}” was deleted elsewhere.${dirty ? ' Your unsaved changes to it are gone.' : ''}`,
+      true,
+    );
+  }
   const categories = sorted(items.map((item) => item.category));
   const accounts = sorted(items.flatMap(accountsOf).filter(Boolean));
   const locked = items.filter((item) => item.locked).length;
@@ -769,13 +783,13 @@ globalThis.ledgerPage = async (view) => {
       const more = action(
         'Show more',
         () => {
-          const first = chosen.limit;
+          const added = matching[chosen.limit];
           chosen.limit += LEDGER_PAGE;
           chosen.show();
           // The button may be gone, so the focus moves to the first added entry.
-          const added = results.querySelectorAll('tbody tr:not(.editor)')[first];
-          added.tabIndex = -1;
-          added.focus({ preventScroll: true });
+          const row = document.getElementById(`edit-${added.id}`).closest('tr');
+          row.tabIndex = -1;
+          row.focus({ preventScroll: true });
         },
         'secondary',
       );

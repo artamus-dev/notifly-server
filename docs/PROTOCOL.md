@@ -309,7 +309,7 @@ webhook payloads or provider signatures.
 
 `changes` takes `{ "changes": [{ "id": "<UUID>", "revision": 12, "entry": { … } }] }`. `entry` is the whole
 transaction with the v3 fields, and `null` deletes. An account name left out of `entry` is removed. The
-currency of an entry cannot change. An unknown `id` is a 404 and an invalid entry a 400; either stores nothing.
+currency of an entry cannot change while it exists. An unknown `id` is a 404 and an invalid entry a 400; either stores nothing.
 
 The reply is `{ "results": [{ "id", "outcome", "revision" }] }` in request order, with the entry's version now:
 
