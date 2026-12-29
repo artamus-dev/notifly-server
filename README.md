@@ -42,7 +42,8 @@ sequenceDiagram
   the server stores only its SHA-256 hash.
 - **Sync.** The app uploads rows from its existing `pending_changes` queue. Only confirmed
   transactions, and only the fields in the app's `SyncTransaction` allow-list, are accepted;
-  anything else is rejected. Notification text, notes and capture data never reach the server.
+  anything else is rejected. Notification text, notes, capture data, account numbers and balances
+  never reach the server. Account names do, if the app sends them.
 - **LAN only.** Requests from outside private address ranges get `403` before any routing,
   so an accidental port forward does not expose the API.
 
@@ -166,7 +167,7 @@ plaintext database is encrypted automatically on the first start with a key.
 The image serves the dashboard at `https://<server>:6684/dashboard/`. A browser warns about
 the self-signed certificate unless you supply your own; compare its fingerprint with the one in
 the startup log first.
-It includes Overview, Devices, Webhooks, Ledger, Insights, and Ask your ledger. All resources
+It includes Overview, Devices, Webhooks, Ledger, Insights, Cash flow, and Ask your ledger. All resources
 and the Geist font are served locally; the browser needs no third-party CDN.
 
 ```sh
@@ -218,13 +219,24 @@ pesos. Exact retries return the original id; changed payloads reusing an eventId
 Webhook credentials cannot read the ledger or manage the server. Revocation rejects future
 requests immediately. Webhooks remain LAN-only; do not expose this service to public senders.
 
-### Insights and AI reports
+### Insights
 
 Insights ports the app's 7/15/30-day, month-to-date, year-to-date and full prior-year cash-flow calculations,
 category breakdowns, zero-filled daily/monthly spending, largest expenses and year highlights.
 Transfer principal is excluded; transfer fees count as spending. Browser-local time zone and
 calendar boundaries are used, and money totals exceeding the safe integer range are rejected.
 Account balances, budgets, pay schedules and category parent relationships remain on-device.
+
+### Cash flow between accounts
+
+**Cash flow** draws peso transfers between your accounts for the dates you choose, and lists every
+transaction in those dates. Select a band to list only the transfers between those two accounts.
+Transfers in other currencies are listed but not drawn.
+
+Accounts are known only by the names your phone sends, which needs a Notifly app version that supports
+it. Other entries, including those added on the dashboard or by a webhook, show **Unknown account**.
+
+### AI reports
 
 AI chat is optional. Set the `NOTIFLY_AI_*` variables below in `.env` and recreate the container.
 It supports [OpenAI-compatible Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)

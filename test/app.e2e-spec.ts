@@ -107,6 +107,7 @@ describe('notifly server (e2e)', () => {
       syncMode: 'UPLOAD_ONLY',
     });
     expect(me.body.syncCurrencies).toHaveLength(21);
+    expect(me.body.syncAccountNames).toBe(true);
     expect(me.body.syncCurrencies).toEqual(expect.arrayContaining(['PHP', 'USD', 'JPY', 'KWD']));
     // Without an administrator there is no approval step, so the ledger is not handed out.
     await request(http).get('/api/v3/sync/changes').set(auth).expect(403);

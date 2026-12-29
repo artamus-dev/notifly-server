@@ -180,7 +180,7 @@ At 767px and below, the rail becomes a static header with horizontally scrollabl
 
 Tables retain semantic headers, while mobile rows display as individual labeled records. Each cell receives its column name as `data-label`; a visible 84px label column sits beside wrapping content. Supporting text and actions stay in the content column. Desktop money alignment changes to left alignment within mobile records.
 
-The compact overview flows from an optional approval-attention strip to linked devices, then the six latest ledger entries. It has no webhook or primary-protection side cards. Device management uses an approval-first directory and adjacent details; Webhooks, Ledger, Insights, and Ask your ledger are dedicated workspaces. These are this dashboard's surface compositions, not a template for every future Notifly product.
+The compact overview flows from an optional approval-attention strip to linked devices, then the six latest ledger entries. It has no webhook or primary-protection side cards. Device management uses an approval-first directory and adjacent details; Webhooks, Ledger, Insights, Cash flow, and Ask your ledger are dedicated workspaces. These are this dashboard's surface compositions, not a template for every future Notifly product.
 
 ## Elevation & Depth
 
@@ -218,7 +218,7 @@ Native inputs, selects, and textareas use a surface fill, divider border, contro
 
 ### Navigation
 
-Six destinations share a text-and-icon row. Icons are self-hosted Phosphor regular SVGs, rendered as current-color CSS masks: house, devices, plugs-connected, receipt, chart-bar, and chat-circle-text. They are 20px on desktop and 17px on mobile. Hover uses the raised fill and foreground text; `aria-current="page"` uses the selected fill and accent. Keep visible text alongside icons and a skip link before the rail. Navigation is hidden while signed out. Devices carries a badge with the number of pending devices. On mobile the current destination scrolls into view.
+Seven destinations share a text-and-icon row. Icons are self-hosted Phosphor regular SVGs, rendered as current-color CSS masks: house, devices, plugs-connected, receipt, chart-bar, arrows-left-right, and chat-circle-text. They are 20px on desktop and 17px on mobile. Hover uses the raised fill and foreground text; `aria-current="page"` uses the selected fill and accent. Keep visible text alongside icons and a skip link before the rail. Navigation is hidden while signed out. Devices carries a badge with the number of pending devices. On mobile the current destination scrolls into view.
 
 ### Device approval and detail
 
@@ -229,6 +229,10 @@ Pending devices appear before linked devices and expose approval actions directl
 ### Ledger and Insights
 
 Ledger rows pair a title/category/type group with a tabular signed amount, source, and date. Fees remain subordinate labeled amounts. Manual entry takes amounts in pesos and converts them to exact centavos; the fee field is enabled for transfers only. Insights totals sit in a flat divider-bounded strip, followed by spending bars and category amounts, each with a thin bar relative to the largest category. A text line above the chart names the highest day and follows the pointer. The shared period filter offers 7, 15, or 30 days, month to date, and a year review with a labeled numeric year field; the current year is year to date, while earlier selections cover a full year. Chart endpoints are readable HTML text beneath the SVG; exact date, spending, and income values remain available in a semantic disclosure table. Do not shrink labels into the SVG coordinate system.
+
+### Cash flow
+
+Two date fields filter the page. A two-column flow diagram draws peso transfers from sending accounts to receiving accounts as accent bands, wider for more money, with account names and totals as HTML text beside them. Every band uses the one accent; position and labels carry identity. A text line above names the largest pair and follows the pointer. Selecting a band, or a pair in the labeled “Show” field, limits the transaction list below to that pair, and the other bands fade. The exact figures stay available in a disclosure table. Missing names read “Unknown account”.
 
 ### Ask your ledger
 

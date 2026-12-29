@@ -11,7 +11,7 @@ import {
   transactions,
   type SyncRow,
 } from '../database/schema.js';
-import type { TransactionType } from '../transactions/transaction-type.js';
+import { TransactionType } from '../transactions/transaction-type.js';
 import {
   TwoWayOutcome,
   type FeedPageDto,
@@ -31,10 +31,22 @@ const ERASED = {
   category: null,
   occurredAtMillis: null,
   feeMinor: null,
+  accountName: null,
+  toAccountName: null,
 } as const;
 
+/** Names a sender left out stay as stored; a row that is no longer a transfer loses its second one. */
+export const accountNames = (
+  t: Pick<LedgerTransactionDto, 'type' | 'accountName' | 'toAccountName'>,
+  stored?: { accountName: string | null; toAccountName: string | null },
+) => ({
+  accountName: t.accountName ?? stored?.accountName ?? null,
+  toAccountName:
+    t.type === TransactionType.TRANSFER ? (t.toAccountName ?? stored?.toAccountName ?? null) : null,
+});
+
 /** Copies only the allow-listed fields, whatever else the object carries. */
-const payload = (t: LedgerTransactionDto) => ({
+const payload = (t: LedgerTransactionDto, stored?: SyncRow) => ({
   title: t.title,
   amountMinor: t.amountMinor,
   currency: t.currency,
@@ -42,10 +54,11 @@ const payload = (t: LedgerTransactionDto) => ({
   category: t.category,
   occurredAtMillis: t.occurredAtMillis,
   feeMinor: t.feeMinor,
+  ...accountNames(t, stored),
 });
 
-const content = (t: LedgerTransactionDto | null, now: Date) =>
-  t ? { ...payload(t), deletedAt: null } : { ...ERASED, deletedAt: now };
+const content = (t: LedgerTransactionDto | null, now: Date, stored?: SyncRow) =>
+  t ? { ...payload(t, stored), deletedAt: null } : { ...ERASED, deletedAt: now };
 
 /** The shared ledger behind two-way sync, the dashboard and reports. */
 @Injectable()
@@ -103,6 +116,8 @@ export class LedgerService implements OnModuleInit {
           category,
           occurredAtMillis,
           feeMinor,
+          accountName: row.accountName,
+          toAccountName: row.toAccountName,
           deletedAt: row.deletedAt,
           createdAt: row.createdAt,
           updatedAt: now,
@@ -176,7 +191,7 @@ export class LedgerService implements OnModuleInit {
       revision: this.nextRevision(tx),
       lastDeviceId: deviceId,
       lastChangeId: changeId,
-      ...content(transaction, now),
+      ...content(transaction, now, row),
       updatedAt: now,
     };
     if (row) tx.update(syncRows).set(values).where(eq(syncRows.syncId, row.syncId)).run();
@@ -268,7 +283,7 @@ export class LedgerService implements OnModuleInit {
       revision,
       lastDeviceId: deviceId,
       lastChangeId: changeId,
-      ...content(transaction ?? null, now),
+      ...content(transaction ?? null, now, row),
       updatedAt: now,
     };
     if (row) {
@@ -291,7 +306,7 @@ export class LedgerService implements OnModuleInit {
   ): void {
     if (row.originDeviceId !== null && row.originLocalId !== null)
       tx.update(transactions)
-        .set({ ...content(transaction, now), updatedAt: now })
+        .set({ ...content(transaction, now, row), updatedAt: now })
         .where(
           and(
             eq(transactions.deviceId, row.originDeviceId),
@@ -353,6 +368,8 @@ function toRow(row: SyncRow, deviceId: string): LedgerRowDto {
       category: row.category!,
       occurredAtMillis: row.occurredAtMillis!,
       feeMinor: row.feeMinor!,
+      accountName: row.accountName ?? undefined,
+      toAccountName: row.toAccountName ?? undefined,
     },
   };
 }

@@ -148,7 +148,7 @@ describe('openSqlite', () => {
     expect(existsSync(`${file}.pre-encryption`)).toBe(false);
   });
 
-  it('adds households and two-way sync to a populated 0.1.0 database without touching its data', () => {
+  it('adds households, two-way sync and account names to a populated 0.1.0 database without touching its data', () => {
     const old = join(dir, 'drizzle');
     cpSync('drizzle', old, { recursive: true });
     const journalFile = join(old, 'meta', '_journal.json');
@@ -167,15 +167,17 @@ describe('openSqlite', () => {
     `);
     const columns = 'id, name, app_version, token_hash, created_at, revoked_at';
     const devicesBefore = sqlite.prepare(`SELECT ${columns} FROM devices`).all();
-    const before = ['server_meta', 'transactions'].map((t) =>
-      sqlite.prepare(`SELECT * FROM ${t}`).all(),
-    );
+    const rows = (table: string) =>
+      sqlite.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[];
+    const metaBefore = rows('server_meta');
+    const transactionsBefore = rows('transactions');
 
     createDatabase(sqlite);
 
-    expect(
-      ['server_meta', 'transactions'].map((t) => sqlite.prepare(`SELECT * FROM ${t}`).all()),
-    ).toEqual(before);
+    expect(rows('server_meta')).toEqual(metaBefore);
+    expect(rows('transactions')).toEqual(
+      transactionsBefore.map((row) => ({ ...row, account_name: null, to_account_name: null })),
+    );
     expect(sqlite.prepare(`SELECT ${columns} FROM devices`).all()).toEqual(devicesBefore);
     expect(sqlite.prepare('SELECT * FROM device_approvals').all()).toEqual([
       { device_id: 'd1', approved_at: 1, access: 'LEDGER' },

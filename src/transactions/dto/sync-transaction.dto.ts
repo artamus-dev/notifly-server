@@ -46,9 +46,20 @@ class AmountPlusFeeIsSafe implements ValidatorConstraintInterface {
   }
 }
 
+@ValidatorConstraint({ name: 'toAccountOnlyOnTransfers' })
+class ToAccountOnlyOnTransfers implements ValidatorConstraintInterface {
+  validate(_: unknown, { object }: ValidationArguments): boolean {
+    return (object as SyncTransactionDto).type === TransactionType.TRANSFER;
+  }
+
+  defaultMessage(): string {
+    return 'toAccountName is allowed only when type is TRANSFER';
+  }
+}
+
 /**
  * Wire form of the app's `SyncTransaction`: an explicit allow-list of cloud fields. Unknown
- * properties (notes, notification text, capture ids, accounts) are rejected, never stored.
+ * properties (notes, notification text, capture ids, account ids and balances) are rejected, never stored.
  *
  * Money is an integer count of the currency's minor units. JSON numbers are exact only up to
  * 2^53 - 1, so larger values are rejected instead of being silently rounded.
@@ -105,10 +116,38 @@ export class SyncTransactionDto {
   @Validate(FeeOnlyOnTransfers)
   @Validate(AmountPlusFeeIsSafe)
   feeMinor: number = 0;
+
+  /**
+   * Name of the account the money left or, on INCOME, reached. Omitted keeps the stored name, so
+   * an app version without this field does not erase it. @example "BPI"
+   */
+  @ValidateIf((_, value) => value !== undefined)
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  accountName?: string;
+
+  /** Name of the account a TRANSFER reached. Omitted keeps the stored name. @example "GCash" */
+  @ValidateIf((_, value) => value !== undefined)
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  @Validate(ToAccountOnlyOnTransfers)
+  toAccountName?: string;
 }
 
-/** For routes whose tables have CHECK currency = 'PHP': manual, webhook and household entries. */
-export class PhpEntryDto extends OmitType(SyncTransactionDto, ['id', 'currency'] as const) {
+/**
+ * For routes whose tables have CHECK currency = 'PHP': manual, webhook and household entries.
+ * Account names are refused here, so other household members never receive them.
+ */
+export class PhpEntryDto extends OmitType(SyncTransactionDto, [
+  'id',
+  'currency',
+  'accountName',
+  'toAccountName',
+] as const) {
   /** Only PHP is accepted here. @example "PHP" */
   @IsIn(['PHP'])
   currency: string;

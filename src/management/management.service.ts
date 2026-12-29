@@ -22,6 +22,8 @@ export interface LedgerItem {
   category: string;
   occurredAtMillis: number;
   feeMinor: number;
+  accountName: string | null;
+  toAccountName: string | null;
   source: string;
   sourceId: string;
 }
@@ -216,6 +218,8 @@ export class ManagementService {
         category: r.category!,
         occurredAtMillis: r.occurredAtMillis!,
         feeMinor: r.feeMinor!,
+        accountName: r.accountName,
+        toAccountName: r.toAccountName,
         source:
           r.sourceId === `device:${primary}`
             ? 'Primary sync'

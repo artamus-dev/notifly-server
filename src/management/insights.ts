@@ -1,7 +1,7 @@
 import { BadRequestException, UnprocessableEntityException } from '@nestjs/common';
 import type { LedgerItem } from './management.service.js';
 
-function safe(value: bigint): number {
+export function safe(value: bigint): number {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw new UnprocessableEntityException(
       'Report totals exceed the safe integer money range. Choose a shorter period.',
@@ -12,6 +12,30 @@ function safe(value: bigint): number {
 
 const shift = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Turns timestamps into local calendar dates such as 2026-12-29. */
+export function calendar(timeZone: string): (millis: number) => string {
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  } catch {
+    throw new BadRequestException('Choose a valid IANA time zone.');
+  }
+  return (millis) => {
+    if (Number.isNaN(new Date(millis).getTime()))
+      throw new UnprocessableEntityException(
+        'A ledger timestamp is outside the supported calendar range.',
+      );
+    const parts = formatter.formatToParts(new Date(millis));
+    const part = (type: string) => parts.find((p) => p.type === type)!.value;
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  };
+}
 
 /**
  * Mirrors the app's confirmed-only normalization: transfer principal is not spending.
@@ -24,26 +48,7 @@ export function calculateInsights(
   now = new Date(),
   reportYear?: number,
 ) {
-  let formatter: Intl.DateTimeFormat;
-  try {
-    formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-  } catch {
-    throw new BadRequestException('Choose a valid IANA time zone.');
-  }
-  const dateKey = (millis: number) => {
-    if (Number.isNaN(new Date(millis).getTime()))
-      throw new UnprocessableEntityException(
-        'A ledger timestamp is outside the supported calendar range.',
-      );
-    const parts = formatter.formatToParts(new Date(millis));
-    const part = (type: string) => parts.find((p) => p.type === type)!.value;
-    return `${part('year')}-${part('month')}-${part('day')}`;
-  };
+  const dateKey = calendar(timeZone);
   const today = dateKey(now.getTime());
   const year = reportYear ?? Number(today.slice(0, 4));
   if (year > Number(today.slice(0, 4)))

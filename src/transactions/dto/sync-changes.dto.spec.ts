@@ -40,14 +40,32 @@ describe('SyncChangesDto', () => {
     expect(errors(withTransaction({ type: 'TRANSFER', feeMinor: 1_500 }))).toEqual([]);
   });
 
+  it('accepts account names, trimmed, and leaves omitted ones undefined', () => {
+    const body = withTransaction({
+      type: 'TRANSFER',
+      accountName: ' [TEST] BPI ',
+      toAccountName: '[TEST] GCash',
+    });
+
+    expect(errors(body)).toEqual([]);
+    expect(plainToInstance(SyncChangesDto, body).changes[0]?.transaction).toMatchObject({
+      accountName: '[TEST] BPI',
+      toAccountName: '[TEST] GCash',
+    });
+    expect(
+      plainToInstance(SyncChangesDto, withTransaction({})).changes[0]?.transaction?.accountName,
+    ).toBeUndefined();
+  });
+
   it('accepts the largest JS Date timestamp', () => {
     expect(errors(withTransaction({ occurredAtMillis: 8_640_000_000_000_000 }))).toEqual([]);
   });
 
   it('rejects fields outside the sync allow-list', () => {
-    expect(errors(withTransaction({ note: 'device-only', captureId: 5 }))).toEqual([
+    expect(errors(withTransaction({ note: 'device-only', captureId: 5, accountId: 3 }))).toEqual([
       'changes.0.transaction.note:whitelistValidation',
       'changes.0.transaction.captureId:whitelistValidation',
+      'changes.0.transaction.accountId:whitelistValidation',
     ]);
   });
 
@@ -60,6 +78,14 @@ describe('SyncChangesDto', () => {
     ['unknown type', { type: 'GIFT' }, 'type:isEnum'],
     ['blank title', { title: '   ' }, 'title:isNotEmpty'],
     ['fee on an expense', { feeMinor: 5 }, 'feeMinor:feeOnlyOnTransfers'],
+    ['a blank account name', { accountName: '  ' }, 'accountName:isNotEmpty'],
+    ['a null account name', { accountName: null }, 'accountName:isString'],
+    ['a long account name', { accountName: 'x'.repeat(201) }, 'accountName:maxLength'],
+    [
+      'a second account on an expense',
+      { toAccountName: '[TEST] GCash' },
+      'toAccountName:toAccountOnlyOnTransfers',
+    ],
     ['negative fee', { type: 'TRANSFER', feeMinor: -1 }, 'feeMinor:min'],
     ['null fee', { type: 'TRANSFER', feeMinor: null }, 'feeMinor:isInt'],
     [

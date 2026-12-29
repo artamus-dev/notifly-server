@@ -36,6 +36,13 @@
       "when": 1797943878003,
       "tag": "0004_import_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798532561191,
+      "tag": "0005_account_names",
+      "breakpoints": true
     }
   ]
 }

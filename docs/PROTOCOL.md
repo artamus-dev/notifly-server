@@ -159,6 +159,8 @@ Authorization: Bearer nfy_…
 | `category`         | `SyncTransaction.category`          | 1–200 characters after trimming                                                          |
 | `occurredAtMillis` | `SyncTransaction.occurredAtMillis`  | integer 0–8.64 × 10^15, Unix epoch ms (the JavaScript `Date` range)                      |
 | `feeMinor`         | `SyncTransaction.feeMinor`          | integer ≥ 0, only non-zero on `TRANSFER`; may be omitted (kotlinx default), never `null` |
+| `accountName`      | account name of `accountId`         | optional; 1–200 characters after trimming, never `null`                                  |
+| `toAccountName`    | account name of `toAccountId`       | optional; as `accountName`, and only on `TRANSFER`                                       |
 
 `syncCurrencies` in `GET /api/v1/devices/me` lists the accepted codes: PHP, USD, EUR, GBP, JPY,
 KRW, SGD, HKD, AUD, CAD, AED, SAR, QAR, KWD, BHD, CNY, TWD, MYR, THB, NZD and CHF. Amounts and
@@ -173,6 +175,20 @@ BHD, two for the rest). The server never converts or rescales them. Clients must
 
 Downgrading the server after non-peso rows are stored makes the older build's reports count them as
 pesos.
+
+`accountName` is the account the money left or, on `INCOME`, reached. `toAccountName` is the account a
+transfer reached. Clients must:
+
+- send them only when `GET /api/v1/devices/me` returns `"syncAccountNames": true`. An older server
+  rejects the whole batch with `400`;
+- send the name only, never the account id, last four digits or balance, and cut it to 200 characters;
+- never send them to household routes, which reject them.
+
+An omitted name keeps the one already stored, so an app version without these fields does not erase
+it. That also means such an app cannot report that a transaction moved to another account: the old name
+stays until a newer app sends the row. A transaction that is no longer a `TRANSFER` loses its
+`toAccountName`, and a deletion erases both. Rows synced before the app supported names have none until
+the app sends them again. Replies leave out a name the server does not have.
 
 Integers are capped at 2^53 − 1 because JSON numbers are exact only up to there; larger
 values (and `amountMinor + feeMinor` above it) are rejected, never rounded. **Any property not
@@ -267,6 +283,7 @@ webhooks never authorize these routes. Responses use `Cache-Control: no-store`.
 | GET /api/v2/admin/ledger               | Latest 200 shared entries plus total count and limit                                                                                                                             |
 | POST /api/v2/admin/ledger              | Create an idempotent manual entry                                                                                                                                                |
 | GET /api/v2/admin/insights             | `period=7/15/30/month/year`, `timeZone=<IANA name>`                                                                                                                              |
+| GET /api/v2/admin/cash-flow            | `from=2026-12-01`, `to=2026-12-31` (both included), `timeZone=<IANA name>`; transfers between accounts and every entry in the range                                              |
 | GET /api/v2/admin/ai                   | Provider, model, receiving host and whether chat is configured; never the key                                                                                                    |
 | POST /api/v2/admin/ai/chat             | Question, period/time zone and at most 8 prior turns; read-only answer                                                                                                           |
 | POST /api/v2/admin/imports/read        | Read one page image into transaction candidates; stores nothing                                                                                                                  |
@@ -320,6 +337,12 @@ independent of approval, and does not assert an active connection. All UI report
 confirmed data received by the server. Category hierarchy, budgets and account balances are
 unavailable because their metadata is excluded from the app-facing allow-list.
 
+Cash flow returns `flows` (`[{ "fromAccount", "toAccount", "amountMinor", "feeMinor", "transfers" }]`,
+largest first), `otherCurrencies` and `items`. `flows` adds up peso transfers by account name and
+direction, so two accounts with the same name count as one. A name is `null` when the server has none,
+as for manual and webhook entries. `amountMinor` excludes the fees, which `feeMinor` totals. `items` holds
+every transaction of the range in any currency. Invalid or reversed dates return `400`.
+
 AI chat POST body: `{ "message": "…", "period": "30", "timeZone": "UTC", "history": [] }`.
 Insights and chat accept an optional integer `year` for a full past-year review; the current
 year is year-to-date and future years are rejected.
@@ -328,7 +351,7 @@ questions at 4000 chars. Calls are limited to 10 per minute per peer address and
 after 280 seconds. Provider failures return a generic 502, without echoing provider diagnostics.
 Only aggregate report data is attached automatically; no tool calls or ledger writes occur.
 
-Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
+Account names are never part of AI requests. Insights and AI chat total PHP transactions only. `otherCurrencies` (`[{ "currency", "count" }]`,
 empty when there are none) reports the selected period's rows in other currencies that were left out.
 
 Insights and AI summaries include `monthly[].categories` for category-level month-over-month
@@ -495,7 +518,8 @@ holds the reasoning.
 `GET /api/v1/devices/me` returns `syncMode`: `TWO_WAY`, `WAITING` (needs approval for this ledger; a phone approved for households only stays here) or `UPLOAD_ONLY`
 (no administrator credential, so no approval step; v3 returns 403). Servers older than v3 omit it.
 It also returns `syncCurrencies`, the codes the sync routes accept; a server that omits it accepts
-only PHP (see section 3 for the client rules).
+only PHP (see section 3 for the client rules). `syncAccountNames` is `true` when the sync routes accept
+account names.
 After a device's first v3 request the server refuses its v1 uploads with 409, because v1 carries no
 base revision and could overwrite another device's change.
 
@@ -523,7 +547,7 @@ base revision and could overwrite another device's change.
 - `revision` is ledger-wide and strictly increasing, so it is the row's version and the cursor.
   Each row appears once, in its current version, ordered by revision. Pass `nextAfter` as `after`
   until it is `null`; then keep the last `revision` for the next sync.
-- `transaction` has the v1 fields without `id`. A deleted row (tombstone) has none.
+- `transaction` has the v1 fields without `id`, and account names only when the server has them. A deleted row (tombstone) has none.
 - `ownChangeId` is set when the calling device made this revision, so a device whose reply was lost
   recognizes its own change instead of reporting a conflict with itself.
 - `ownTransactionId` is the calling device's v1 `transactionId` for rows it first uploaded over v1.

@@ -46,6 +46,8 @@ describe('AI provider boundary', () => {
             currency: 'PHP',
             type: 'EXPENSE',
             occurredAtMillis: Date.parse('2026-02-03T12:00:00Z'),
+            accountName: '[TEST] PRIVATE ACCOUNT',
+            toAccountName: null,
             source: '[TEST]',
             sourceId: '[TEST] PRIVATE SOURCE',
           },

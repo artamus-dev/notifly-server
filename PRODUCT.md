@@ -24,7 +24,8 @@ shared ledger without requiring routine shell access.
 - Generic transaction webhooks use separate revocable bearer credentials and duplicate-event protection.
 - Display linked and approval states separately from presence inferred from recent contact.
 - Monetary values remain safe integers in minor units. Notification text, notes, capture ids,
-  account ids and OCR content remain excluded from the server's allow-list.
+  account ids, balances and OCR content remain excluded from the server's allow-list. Account names
+  are accepted so the owner can see the cash flow between accounts.
 - Server access remains LAN-only. Samples use explicitly synthetic content.
 
 ## Brand Commitments

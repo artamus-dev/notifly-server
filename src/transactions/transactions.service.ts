@@ -4,7 +4,7 @@ import { InjectDatabase, type Database } from '../database/database.js';
 import { transactions, type TransactionRow } from '../database/schema.js';
 import { ChangeOperation, type TransactionChangeDto } from './dto/sync-changes.dto.js';
 import { ChangeOutcome, type ChangeResultDto } from './dto/sync-changes-response.dto.js';
-import { LedgerService } from '../ledger/ledger.service.js';
+import { accountNames, LedgerService } from '../ledger/ledger.service.js';
 import type { SyncTransactionDto } from './dto/sync-transaction.dto.js';
 import type { TransactionPageDto } from './dto/transaction-page.dto.js';
 import type { TransactionType } from './transaction-type.js';
@@ -17,6 +17,8 @@ const TOMBSTONE = {
   category: null,
   occurredAtMillis: null,
   feeMinor: null,
+  accountName: null,
+  toAccountName: null,
 } as const;
 
 @Injectable()
@@ -49,7 +51,11 @@ export class TransactionsService {
             eq(transactions.localId, transactionId),
           );
           const stored = tx
-            .select({ lastChangeId: transactions.lastChangeId })
+            .select({
+              lastChangeId: transactions.lastChangeId,
+              accountName: transactions.accountName,
+              toAccountName: transactions.toAccountName,
+            })
             .from(transactions)
             .where(key)
             .get();
@@ -67,6 +73,7 @@ export class TransactionsService {
                   category: transaction.category,
                   occurredAtMillis: transaction.occurredAtMillis,
                   feeMinor: transaction.feeMinor,
+                  ...accountNames(transaction, stored),
                   deletedAt: null,
                 }
               : { ...TOMBSTONE, deletedAt: now };
@@ -132,5 +139,7 @@ function toSyncTransaction(row: TransactionRow): SyncTransactionDto {
     category: row.category!,
     occurredAtMillis: row.occurredAtMillis!,
     feeMinor: row.feeMinor!,
+    accountName: row.accountName ?? undefined,
+    toAccountName: row.toAccountName ?? undefined,
   };
 }
