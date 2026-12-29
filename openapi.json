@@ -1067,6 +1067,65 @@
         ]
       }
     },
+    "/api/v2/admin/cash-flow": {
+      "get": {
+        "operationId": "ManagementController_cashFlow_v2",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "First local calendar date, included.",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Last local calendar date, included.",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeZone",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "default": "UTC",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Peso transfers between accounts, and every transaction, in a date range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
     "/api/v2/admin/ai": {
       "get": {
         "operationId": "ManagementController_aiConfig_v2",
@@ -4007,6 +4066,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "syncAccountNames": {
+            "type": "boolean",
+            "description": "True when the sync routes accept `accountName` and `toAccountName`; older servers omit it."
           }
         },
         "required": [
@@ -4019,7 +4082,8 @@
           "pairedAt",
           "lastSeenAt",
           "syncMode",
-          "syncCurrencies"
+          "syncCurrencies",
+          "syncAccountNames"
         ]
       },
       "SyncTransactionDto": {
@@ -4101,6 +4165,18 @@
             "type": "string",
             "description": "Category name as shown in the app.",
             "example": "Food",
+            "maxLength": 200
+          },
+          "accountName": {
+            "type": "string",
+            "description": "Name of the account the money left or, on INCOME, reached. Omitted keeps the stored name, so\nan app version without this field does not erase it.",
+            "example": "BPI",
+            "maxLength": 200
+          },
+          "toAccountName": {
+            "type": "string",
+            "description": "Name of the account a TRANSFER reached. Omitted keeps the stored name.",
+            "example": "GCash",
             "maxLength": 200
           }
         },
@@ -4302,6 +4378,18 @@
             "type": "string",
             "description": "Category name as shown in the app.",
             "example": "Food",
+            "maxLength": 200
+          },
+          "accountName": {
+            "type": "string",
+            "description": "Name of the account the money left or, on INCOME, reached. Omitted keeps the stored name, so\nan app version without this field does not erase it.",
+            "example": "BPI",
+            "maxLength": 200
+          },
+          "toAccountName": {
+            "type": "string",
+            "description": "Name of the account a TRANSFER reached. Omitted keeps the stored name.",
+            "example": "GCash",
             "maxLength": 200
           }
         },
@@ -4896,6 +4984,147 @@
           "monthly",
           "largestExpenses",
           "frequentExpense"
+        ]
+      },
+      "AccountFlowDto": {
+        "type": "object",
+        "properties": {
+          "fromAccount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when the ledger has no name for the account."
+          },
+          "toAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountMinor": {
+            "type": "integer",
+            "description": "Total that arrived, without fees.",
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "description": "Fees charged to the sending account on top of `amountMinor`.",
+            "format": "int64"
+          },
+          "transfers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromAccount",
+          "toAccount",
+          "amountMinor",
+          "feeMinor",
+          "transfers"
+        ]
+      },
+      "CashFlowItemDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "feeMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accountName": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountName": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "occurredAtMillis",
+          "feeMinor",
+          "accountName",
+          "toAccountName",
+          "id",
+          "title",
+          "currency",
+          "type",
+          "category",
+          "source",
+          "sourceId"
+        ]
+      },
+      "CashFlowDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "flows": {
+            "description": "Peso transfers by account pair, largest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountFlowDto"
+            }
+          },
+          "otherCurrencies": {
+            "description": "Transfers of the period that the peso flows leave out.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherCurrencyDto"
+            }
+          },
+          "items": {
+            "description": "Every transaction of the period, in any currency, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashFlowItemDto"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timeZone",
+          "currency",
+          "flows",
+          "otherCurrencies",
+          "items"
         ]
       },
       "ChatTurnDto": {

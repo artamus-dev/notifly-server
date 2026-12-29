@@ -261,6 +261,7 @@ describe('household ledgers (e2e)', () => {
     const valid = upsert();
     const invalid: object[] = [
       upsert({ note: '[TEST]' }),
+      upsert({ accountName: '[TEST] BPI' }),
       upsert({ id: 1 }),
       upsert({ amountMinor: 0 }),
       upsert({ amountMinor: 1.5 }),

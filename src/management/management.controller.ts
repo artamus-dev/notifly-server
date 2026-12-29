@@ -24,9 +24,12 @@ import { displayFingerprint, readFingerprint } from '../server/tls.js';
 import { AdminGuard } from './admin.guard.js';
 import { AiService } from './ai.service.js';
 import { InsightsDto } from './insights.dto.js';
+import { calculateCashFlow } from './cash-flow.js';
+import { CashFlowDto } from './cash-flow.dto.js';
 import { calculateInsights } from './insights.js';
 import {
   ApproveDeviceDto,
+  CashFlowQueryDto,
   ChatDto,
   InsightsQueryDto,
   ManualEntryDto,
@@ -123,6 +126,15 @@ export class ManagementController {
       new Date(),
       query.year,
     );
+  }
+
+  @Get('cash-flow')
+  @ApiOkResponse({
+    type: CashFlowDto,
+    description: 'Peso transfers between accounts, and every transaction, in a date range.',
+  })
+  cashFlow(@Query() query: CashFlowQueryDto): CashFlowDto {
+    return calculateCashFlow(this.management.ledger(), query.from, query.to, query.timeZone);
   }
 
   @Get('ai')

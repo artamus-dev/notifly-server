@@ -21,6 +21,7 @@ const state = {
   focused: '',
   imports: null,
   importSection: null,
+  cashFlow: null,
   route: null,
   failed: false,
   rendering: false,
@@ -53,6 +54,11 @@ const titles = {
     'See the shape of your spending.',
     'The same confirmed-transaction calculations as the Notifly app.',
     'Insights',
+  ],
+  'cash-flow': [
+    'Follow your money.',
+    'See what moved between your accounts, and every entry in the same dates.',
+    'Cash flow',
   ],
   chat: [
     'Ask your ledger.',
@@ -264,14 +270,18 @@ function table(headers, rows) {
     ),
   );
 }
-function transactionsTable(items) {
+const accountLabel = (name) => name ?? 'Unknown account';
+const accountCell = ({ type, accountName, toAccountName }) =>
+  accountLabel(accountName) + (type === 'TRANSFER' ? ` → ${accountLabel(toAccountName)}` : '');
+/** `accounts` shows where the money moved instead of which source sent the entry. */
+function transactionsTable(items, accounts = false) {
   if (!items.length)
     return empty(
       'Your ledger starts here.',
       'Sync from your primary device, create a manual entry, or connect a webhook.',
     );
   return table(
-    ['Entry', 'Amount', 'Source', 'Date'],
+    ['Entry', 'Amount', accounts ? 'Account' : 'Source', 'Date'],
     items.map((item) =>
       el(
         'tr',
@@ -283,7 +293,7 @@ function transactionsTable(items) {
           `${item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '−' : ''}${money(item.amountMinor, item.currency)}`,
           item.feeMinor ? el('small', {}, `Fee ${money(item.feeMinor, item.currency)}`) : null,
         ),
-        el('td', {}, item.source),
+        el('td', {}, accounts ? accountCell(item) : item.source),
         el('td', {}, date(item.occurredAtMillis)),
       ),
     ),
@@ -1333,6 +1343,7 @@ async function render() {
       webhooks: webhooksPage,
       ledger: ledgerPage,
       insights: insightsPage,
+      'cash-flow': cashFlowPage,
       chat: chatPage,
     }[route](view);
     if (current !== state.request) return;
@@ -1369,6 +1380,7 @@ function signOut() {
   state.focused = '';
   state.imports = null;
   state.importSection = null;
+  state.cashFlow = null;
   state.overview = null;
   state.route = null;
   state.failed = false;

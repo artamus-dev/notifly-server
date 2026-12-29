@@ -7,19 +7,25 @@ review has been done yet.
 
 ## Assets
 
-| Asset                                                                    | Where it lives                                                  | Why it matters                       |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------ |
-| Synced transactions (title, amount, currency, type, category, time, fee) | `transactions` table, SQLite encrypted at rest                  | Personal financial history           |
-| Device tokens                                                            | Phone only; server keeps SHA-256 hashes                         | Write and read access as that device |
-| Pairing codes                                                            | Printed by the CLI; server keeps SHA-256 hash, 10-minute expiry | Lets a new phone pair                |
-| Server id and device list                                                | `server_meta`, `devices`                                        | Identifies the server to phones      |
-| Household ledgers (shared rows, member names, roles)                     | `household_*` tables, SQLite encrypted at rest                  | Several people's financial history   |
-| Invitation tokens                                                        | Inviter's and invitee's phones; server keeps SHA-256 hashes     | First of two steps to join           |
-| Backups                                                                  | `/data/backups` and wherever the owner copies them              | Full copy of the database            |
-| Database key and TLS private key                                         | Env or secret file; `<data dir>/tls/key.pem`                    | Decrypt data; impersonate the server |
+| Asset                                                                                   | Where it lives                                                  | Why it matters                       |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
+| Synced transactions (title, amount, currency, type, category, time, fee, account names) | `transactions` table, SQLite encrypted at rest                  | Personal financial history           |
+| Device tokens                                                                           | Phone only; server keeps SHA-256 hashes                         | Write and read access as that device |
+| Pairing codes                                                                           | Printed by the CLI; server keeps SHA-256 hash, 10-minute expiry | Lets a new phone pair                |
+| Server id and device list                                                               | `server_meta`, `devices`                                        | Identifies the server to phones      |
+| Household ledgers (shared rows, member names, roles)                                    | `household_*` tables, SQLite encrypted at rest                  | Several people's financial history   |
+| Invitation tokens                                                                       | Inviter's and invitee's phones; server keeps SHA-256 hashes     | First of two steps to join           |
+| Backups                                                                                 | `/data/backups` and wherever the owner copies them              | Full copy of the database            |
+| Database key and TLS private key                                                        | Env or secret file; `<data dir>/tls/key.pem`                    | Decrypt data; impersonate the server |
 
-Never stored, by design: notes, notification text, capture ids, account ids, OCR content. The
-API rejects requests that contain them.
+Never stored, by design: notes, notification text, capture ids, account ids, last four digits, account
+balances, OCR content. The sync API rejects requests that contain them.
+
+Account names are stored so the owner can see transfers between accounts. They reveal which banks and
+wallets the owner uses, and more if a name itself contains an account number. The administrator and
+every device approved for the ledger can read them. Household routes reject them, and deleting a
+transaction erases them. The server never adds them to AI requests, but text typed in chat and page
+images sent for import can contain them.
 
 ## Actors
 

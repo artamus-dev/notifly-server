@@ -167,6 +167,26 @@ describe('LedgerService', () => {
     expect(ledger.feed(b, 99, 2)).toEqual({ rows: [], nextAfter: null, headRevision: 4 });
   });
 
+  it('keeps account names an older app leaves out, and erases them with the row', () => {
+    const id = randomUUID();
+    const names = { accountName: '[TEST] BPI', toAccountName: '[TEST] GCash' };
+    const transfer = tx({ type: TransactionType.TRANSFER });
+    one(a, put(1, id, 0, { ...transfer, ...names }));
+    one(b, put(1, id, 1, { ...transfer, title: '[TEST] Old app' }));
+    expect(feed(a).rows[0]?.transaction).toMatchObject({ title: '[TEST] Old app', ...names });
+
+    one(b, put(2, id, 2, tx()));
+    expect(feed(a).rows[0]?.transaction).toEqual(tx({ accountName: '[TEST] BPI' }));
+    one(b, put(3, id, 3, transfer));
+    expect(feed(a).rows[0]?.transaction?.toAccountName).toBeUndefined();
+
+    one(a, remove(2, id, 4));
+    expect(JSON.stringify(db.select().from(syncRows).all())).not.toContain('BPI');
+    // Bringing the row back does not bring its old names back.
+    one(b, put(4, id, 5, transfer));
+    expect(feed(a).rows[0]?.transaction).toEqual(transfer);
+  });
+
   describe('rows stored before v3', () => {
     let v1: TransactionsService;
     const send = (changeId: number, id: number, transaction?: LedgerTransactionDto) =>
@@ -223,6 +243,26 @@ describe('LedgerService', () => {
       expect(feed(a).rows).toHaveLength(1);
       service.makePrimary(c);
       expect(feed(c).rows.map((r) => r.ownTransactionId)).toEqual([null, 1]);
+    });
+
+    it('carries account names from v1 rows into the ledger, and erases every copy', () => {
+      const transfer = tx({
+        type: TransactionType.TRANSFER,
+        accountName: '[TEST] BPI',
+        toAccountName: '[TEST] GCash',
+      });
+      send(1, 7, transfer);
+      new DevicesService(db, ledger).approve(a);
+      expect(feed(b).rows[0]?.transaction).toEqual(transfer);
+
+      send(2, 7, tx({ type: TransactionType.TRANSFER }));
+      expect(feed(b).rows[0]?.transaction).toEqual(transfer);
+      expect(v1.list(a, 0, 1).items[0]).toEqual({ id: 7, ...transfer });
+
+      const row = feed(b).rows[0]!;
+      one(b, remove(1, row.syncId, row.revision));
+      const kept = [db.select().from(transactions).all(), db.select().from(syncRows).all()];
+      expect(JSON.stringify(kept)).not.toMatch(/BPI|GCash/);
     });
 
     it('mirrors v1 uploads without a new revision for a retry', () => {

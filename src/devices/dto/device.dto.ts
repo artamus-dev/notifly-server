@@ -32,4 +32,7 @@ export class CurrentDeviceDto extends DeviceDto {
 
   /** Currency codes the sync routes accept; servers that omit it accept only PHP. */
   syncCurrencies: string[];
+
+  /** True when the sync routes accept `accountName` and `toAccountName`; older servers omit it. */
+  syncAccountNames: boolean;
 }

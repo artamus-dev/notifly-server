@@ -62,6 +62,9 @@ export const transactions = sqliteTable(
     category: text('category'),
     occurredAtMillis: integer('occurred_at_millis'),
     feeMinor: integer('fee_minor'),
+    /** Null when the sender gave no name. Erased on a tombstone like the other fields. */
+    accountName: text('account_name'),
+    toAccountName: text('to_account_name'),
     deletedAt: timestamp('deleted_at'),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
@@ -333,6 +336,9 @@ export const syncRows = sqliteTable(
     category: text('category'),
     occurredAtMillis: integer('occurred_at_millis'),
     feeMinor: integer('fee_minor'),
+    /** Null when the sender gave no name. Erased on a tombstone like the other fields. */
+    accountName: text('account_name'),
+    toAccountName: text('to_account_name'),
     deletedAt: timestamp('deleted_at'),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),

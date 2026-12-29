@@ -11,6 +11,8 @@ const row = (values: Partial<LedgerItem> = {}): LedgerItem => ({
   category: '[TEST] Food',
   occurredAtMillis: now.getTime(),
   feeMinor: 0,
+  accountName: null,
+  toAccountName: null,
   source: '[TEST]',
   sourceId: '[TEST]',
   ...values,

@@ -63,6 +63,7 @@ export class DevicesController {
     return Object.assign(DeviceDto.from(device), {
       syncMode: this.devices.syncMode(device.id),
       syncCurrencies: [...SUPPORTED_CURRENCIES],
+      syncAccountNames: true,
     });
   }
 

@@ -46,6 +46,8 @@ describe('AI provider boundary', () => {
             currency: 'PHP',
             type: 'EXPENSE',
             occurredAtMillis: Date.parse('2026-02-03T12:00:00Z'),
+            accountName: '[TEST] PRIVATE ACCOUNT',
+            toAccountName: '[TEST] PRIVATE DESTINATION',
             source: '[TEST]',
             sourceId: '[TEST] PRIVATE SOURCE',
           },
@@ -68,6 +70,8 @@ describe('AI provider boundary', () => {
       expect(options?.body).not.toContain('PRIVATE TITLE');
       expect(options?.body).not.toContain('PRIVATE ROW ID');
       expect(options?.body).not.toContain('PRIVATE SOURCE');
+      expect(options?.body).not.toContain('PRIVATE ACCOUNT');
+      expect(options?.body).not.toContain('PRIVATE DESTINATION');
       expect(options?.body).not.toContain('synthetic-key');
       expect(options?.body).toContain('prior question');
       expect(JSON.parse(String(options?.body))).not.toHaveProperty('reasoning_effort');

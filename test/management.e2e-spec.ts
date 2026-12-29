@@ -237,6 +237,57 @@ describe('dashboard and managed ledger (e2e)', () => {
       .send(entry)
       .expect(401);
   });
+  it('shows synced account names as flows to the administrator only', async () => {
+    const main = await primary();
+    const names = { accountName: '[TEST] BPI', toAccountName: '[TEST] GCash' };
+    const { eventId: _, ...plain } = entry;
+    const transaction = {
+      ...plain,
+      ...names,
+      type: 'TRANSFER',
+      feeMinor: 1500,
+      occurredAtMillis: Date.UTC(2024, 1, 29),
+    };
+    const change = { changeId: 1, syncId: randomUUID(), baseRevision: 0, operation: 'UPSERT' };
+    await request(http)
+      .post('/api/v3/sync/changes')
+      .set(as(main))
+      .send({ changes: [{ ...change, transaction }] })
+      .expect(200);
+    const read = (query: string) =>
+      request(http).get(`/api/v2/admin/cash-flow?${query}`).set('Authorization', auth());
+
+    const { body } = await read('from=2024-02-29&to=2024-02-29&timeZone=UTC').expect(200);
+    expect(body.flows).toEqual([
+      {
+        fromAccount: names.accountName,
+        toAccount: names.toAccountName,
+        amountMinor: 12345,
+        feeMinor: 1500,
+        transfers: 1,
+      },
+    ]);
+    expect(body.items).toMatchObject([{ title: entry.title, ...names }]);
+    expect((await read('from=2024-03-01&to=2024-03-31').expect(200)).body.items).toEqual([]);
+    for (const query of [
+      '',
+      'from=2024-02-01',
+      'from=2023-02-29&to=2024-02-29',
+      'from=2024-02&to=2024-03',
+      'from=2024-03-01&to=2024-02-01',
+      'from=2024-02-01&to=2024-02-29&timeZone=Mars/Base',
+    ])
+      await read(query).expect(400);
+    const url = '/api/v2/admin/cash-flow?from=2024-02-01&to=2024-02-29';
+    await request(http).get(url).expect(401);
+    await request(http).get(url).set(as(main)).expect(401);
+    // Manual entries have no account fields.
+    await request(http)
+      .post('/api/v2/admin/ledger')
+      .set('Authorization', auth())
+      .send({ ...entry, accountName: '[TEST] BPI' })
+      .expect(400);
+  });
   it('syncs both ways between approved devices and refuses the rest', async () => {
     const main = await primary();
     const second = await pair();

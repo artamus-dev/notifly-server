@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsInt,
+  IsISO8601,
   Min,
   Max,
   IsString,
@@ -52,6 +53,22 @@ export class InsightsQueryDto {
   @Min(1970)
   @Max(9999)
   year?: number;
+}
+
+export class CashFlowQueryDto {
+  /** First local calendar date, included. @example "2026-12-01" */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  from: string;
+
+  /** Last local calendar date, included. @example "2026-12-31" */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  to: string;
+
+  @IsString()
+  @MaxLength(80)
+  timeZone?: string = 'UTC';
 }
 
 export class ChatTurnDto {
